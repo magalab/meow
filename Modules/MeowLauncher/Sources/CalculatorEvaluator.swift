@@ -10,6 +10,33 @@ public struct CalculatorEvaluator: Sendable {
         return parser.parse()
     }
 
+    /// Returns true when a prefix-less query clearly looks like an arithmetic
+    /// expression rather than a date (e.g. `2024-12-10`), phone number, or range (`10-20`).
+    public static func isImplicitArithmeticQuery(_ rawQuery: String) -> Bool {
+        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty, query.contains(where: \.isNumber) else { return false }
+
+        // Reject ISO / slash dates like 2024-12-10 or 2024/12/10.
+        if query.range(of: #"^\d{4}[-/]\d{1,2}[-/]\d{1,2}$"#, options: .regularExpression) != nil {
+            return false
+        }
+
+        // Unambiguous math operators work with or without spaces.
+        if query.rangeOfCharacter(from: CharacterSet(charactersIn: "+*%()")) != nil {
+            return true
+        }
+        // Division works unless it looks like a date/fraction with 3 segments.
+        if query.contains("/") {
+            return query.split(separator: "/").count == 2
+        }
+        // Subtraction without `=` requires whitespace around `-` to avoid matching
+        // hyphenated codes, dates, or ranges like `10-20` or `400-800-1234`.
+        if query.contains(" - ") {
+            return true
+        }
+        return false
+    }
+
     private struct Parser {
         let characters: [Character]
         var index = 0

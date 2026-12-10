@@ -39,6 +39,18 @@ private final class WindowResignDelegate: NSObject, NSWindowDelegate {
     }
 }
 
+private final class PopoverCloseDelegate: NSObject, NSPopoverDelegate {
+    private let onClose: () -> Void
+
+    init(onClose: @escaping () -> Void) {
+        self.onClose = onClose
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        onClose()
+    }
+}
+
 @MainActor
 final class AppWindowCoordinator {
     struct EventMonitorDriver {
@@ -69,22 +81,30 @@ final class AppWindowCoordinator {
         let showPreferences: @MainActor () -> Void
     }
 
-    private let defaultLauncherWidth: CGFloat = 560
+    private let defaultLauncherWidth: CGFloat = 640
     private var launcherWindow: LauncherPanel?
     private var hasLaidOutLauncher = false
     private var translationWindow: LauncherPanel?
     private var textActionsWindow: LauncherPanel?
     private var textActionsWindowDelegate: WindowResignDelegate?
     private var aiChatWindow: NSWindow?
+    private var aiChatWindowDelegate: WindowCloseDelegate?
     private var preferencesWindow: NSWindow?
+    private var preferencesWindowDelegate: WindowCloseDelegate?
     private var captureHistoryWindow: NSWindow?
+    private var captureHistoryWindowDelegate: WindowCloseDelegate?
     private var recordingHistoryWindow: NSWindow?
+    private var recordingHistoryWindowDelegate: WindowCloseDelegate?
+    private var mediaHistoryWindow: NSWindow?
+    private var mediaHistoryWindowDelegate: WindowCloseDelegate?
     private var recordingControlWindow: NSPanel?
     private var recordingPreviewWindow: NSPanel?
+    private var recordingPreviewWindowDelegate: WindowCloseDelegate?
     private var recordingTrimmerWindows: [URL: NSWindow] = [:]
     private var recordingTrimmerDelegates: [URL: WindowCloseDelegate] = [:]
     private var calendarPopover: NSPopover?
     private var calendarPopoverController: NSHostingController<LocalizedRootView<CalendarPopoverView>>?
+    private var calendarPopoverDelegate: PopoverCloseDelegate?
     private var eventMonitorActions: EventMonitorActions?
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -92,6 +112,8 @@ final class AppWindowCoordinator {
     private var localKeyMonitor: Any?
     private var eventMonitorsInstalled = false
     private let eventMonitorDriver: EventMonitorDriver
+    var onUserActivity: (() -> Void)?
+    var onPanelDismissed: (() -> Void)?
 
     init(eventMonitorDriver: EventMonitorDriver = .appKit) {
         self.eventMonitorDriver = eventMonitorDriver
@@ -264,29 +286,37 @@ final class AppWindowCoordinator {
         window.isReleasedWhenClosed = false
         if let contentView = window.contentView {
             contentView.wantsLayer = true
-            contentView.layer?.cornerRadius = 8
+            contentView.layer?.cornerRadius = 14
             contentView.layer?.masksToBounds = true
         }
         launcherWindow = window
     }
 
     func showLauncher(makeContent: () -> NSViewController) {
+        onUserActivity?()
         createLauncherWindowIfNeeded()
         if launcherWindow?.contentViewController == nil {
             launcherWindow?.contentViewController = makeContent()
+            hasLaidOutLauncher = false
         }
         if let launcherWindow {
             let contentSize = launcherWindow.contentRect(forFrameRect: launcherWindow.frame).size
-            if contentSize.width < 520 {
+            if contentSize.width < 560 {
                 launcherWindow.setContentSize(
                     NSSize(width: defaultLauncherWidth, height: contentSize.height)
                 )
             }
             launcherWindow.contentView?.layoutSubtreeIfNeeded()
             positionLauncher(launcherWindow)
+            launcherWindow.alphaValue = 0
+            launcherWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                launcherWindow.animator().alphaValue = 1
+            }
         }
-        launcherWindow?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
     }
 
     func setLauncherHeight(_ height: CGFloat) {
@@ -341,15 +371,36 @@ final class AppWindowCoordinator {
             return
         }
         let visibleFrame = screen.visibleFrame
-        let targetCenter = NSPoint(
-            x: visibleFrame.midX,
-            y: visibleFrame.minY + visibleFrame.height * 0.58
-        )
+        // Anchor top edge at ~22% down from the top of the visible screen (Spotlight-style)
+        // so expanding or collapsing results never shifts the search bar vertically.
+        let topAnchorY = visibleFrame.maxY - visibleFrame.height * 0.22
         let proposedOrigin = NSPoint(
-            x: targetCenter.x - window.frame.width / 2,
-            y: targetCenter.y - window.frame.height / 2
+            x: visibleFrame.midX - window.frame.width / 2,
+            y: topAnchorY - window.frame.height
         )
         setLauncherOrigin(proposedOrigin, for: window)
+    }
+
+    func positionNearCursor(_ window: NSWindow, preferredSize: NSSize? = nil) {
+        if let preferredSize {
+            window.setContentSize(preferredSize)
+        }
+        guard let screen = activeScreen() else {
+            window.center()
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let visible = screen.visibleFrame
+        let size = window.frame.size
+        let margin: CGFloat = 12
+        var x = mouse.x - size.width * 0.25
+        var y = mouse.y - size.height - 18
+        if y < visible.minY + margin {
+            y = mouse.y + 18
+        }
+        x = min(max(x, visible.minX + margin), max(visible.minX + margin, visible.maxX - size.width - margin))
+        y = min(max(y, visible.minY + margin), max(visible.minY + margin, visible.maxY - size.height - margin))
+        window.setFrameOrigin(NSPoint(x: x, y: y))
     }
 
     func refreshLocalizedWindowTitles() {
@@ -359,24 +410,54 @@ final class AppWindowCoordinator {
         captureHistoryWindow?.title = L10n.screenshotHistoryTitle
         recordingPreviewWindow?.title = L10n.recordingPreviewTitle
         recordingHistoryWindow?.title = L10n.recordingHistoryTitle
+        mediaHistoryWindow?.title = L10n.prefsSectionHistory
     }
 
     func hideLauncher() {
         launcherWindow?.orderOut(nil)
+        onPanelDismissed?()
+    }
+
+    /// Releases hidden SwiftUI view trees and backing stores during idle periods.
+    func releaseIdleWindowResources() {
+        if let launcherWindow, !launcherWindow.isVisible {
+            launcherWindow.contentViewController = nil
+            hasLaidOutLauncher = false
+        }
+        if let translationWindow, !translationWindow.isVisible {
+            translationWindow.contentViewController = nil
+            self.translationWindow = nil
+        }
+        if let textActionsWindow, !textActionsWindow.isVisible {
+            textActionsWindow.contentViewController = nil
+            self.textActionsWindow = nil
+            textActionsWindowDelegate = nil
+        }
+        if let recordingControlWindow, !recordingControlWindow.isVisible {
+            recordingControlWindow.contentView = nil
+            self.recordingControlWindow = nil
+        }
     }
 
     func showTranslation(contentViewController: NSViewController, size: NSSize) {
+        onUserActivity?()
         createTranslationWindowIfNeeded()
         translationWindow?.contentViewController = contentViewController
-        translationWindow?.setContentSize(size)
         if let translationWindow {
-            center(translationWindow, on: activeScreen())
+            positionNearCursor(translationWindow, preferredSize: size)
+            translationWindow.alphaValue = 0
             translationWindow.orderFront(nil)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                translationWindow.animator().alphaValue = 1
+            }
         }
     }
 
     func hideTranslation() {
         translationWindow?.orderOut(nil)
+        translationWindow?.contentViewController = nil
+        onPanelDismissed?()
     }
 
     func createTranslationWindowIfNeeded() {
@@ -393,7 +474,7 @@ final class AppWindowCoordinator {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isOpaque = false
-        panel.backgroundColor = NSColor.windowBackgroundColor
+        panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
@@ -405,28 +486,52 @@ final class AppWindowCoordinator {
         translationWindow = panel
     }
 
-    func showTextActions(contentViewController: NSViewController, onResign: @escaping () -> Void) {
+    func showTextActions(
+        contentViewController: NSViewController,
+        size: NSSize = NSSize(width: 440, height: 180),
+        onResign: @escaping () -> Void
+    ) {
+        onUserActivity?()
         createTextActionsWindowIfNeeded(onResign: onResign)
         textActionsWindow?.title = L10n.textActionsTitle
         textActionsWindow?.contentViewController = contentViewController
-        textActionsWindow?.setContentSize(NSSize(width: 520, height: 280))
         if let textActionsWindow {
-            center(textActionsWindow, on: activeScreen())
+            positionNearCursor(textActionsWindow, preferredSize: size)
+            textActionsWindow.alphaValue = 0
             textActionsWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                textActionsWindow.animator().alphaValue = 1
+            }
         }
-        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func resizeTextActions(to size: NSSize) {
+        guard let panel = textActionsWindow, panel.isVisible else { return }
+        // Once expanded to show inline translation, keep the panel visible when the user
+        // switches back to their editor to reference the result.
+        panel.hidesOnDeactivate = false
+        panel.delegate = nil
+        textActionsWindowDelegate = nil
+        let topEdge = panel.frame.maxY
+        let originX = panel.frame.origin.x
+        let targetOriginY = topEdge - size.height
+        panel.setContentSize(size)
+        setLauncherOrigin(NSPoint(x: originX, y: targetOriginY), for: panel)
     }
 
     func hideTextActions() {
         textActionsWindow?.orderOut(nil)
         textActionsWindow?.contentViewController = nil
+        onPanelDismissed?()
     }
 
     private func createTextActionsWindowIfNeeded(onResign: @escaping () -> Void) {
         guard textActionsWindow == nil else { return }
 
         let panel = LauncherPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 280),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 180),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
@@ -437,10 +542,15 @@ final class AppWindowCoordinator {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.isOpaque = false
-        panel.backgroundColor = NSColor.windowBackgroundColor
+        panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.hidesOnDeactivate = true
         panel.isReleasedWhenClosed = false
+        if let contentView = panel.contentView {
+            contentView.wantsLayer = true
+            contentView.layer?.cornerRadius = 14
+            contentView.layer?.masksToBounds = true
+        }
         let delegate = WindowResignDelegate(onResign: onResign)
         panel.delegate = delegate
         textActionsWindowDelegate = delegate
@@ -448,6 +558,7 @@ final class AppWindowCoordinator {
     }
 
     func showAIChat(contentViewController: NSViewController) {
+        onUserActivity?()
         createAIChatWindowIfNeeded()
         aiChatWindow?.contentViewController = contentViewController
         if let aiChatWindow {
@@ -479,6 +590,17 @@ final class AppWindowCoordinator {
         window.hasShadow = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 700, height: 520)
+        let delegate = WindowCloseDelegate { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.aiChatWindow?.isVisible != true else { return }
+                self.aiChatWindow?.contentViewController = nil
+                self.aiChatWindow = nil
+                self.aiChatWindowDelegate = nil
+                self.onPanelDismissed?()
+            }
+        }
+        window.delegate = delegate
+        aiChatWindowDelegate = delegate
         aiChatWindow = window
     }
 
@@ -491,26 +613,38 @@ final class AppWindowCoordinator {
         animated: Bool,
         makeContent: () -> NSViewController
     ) {
+        onUserActivity?()
         let isFirstPresentation = preferencesWindow == nil
         if preferencesWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 840, height: 560),
-                styleMask: [.titled, .closable, .fullSizeContentView],
+                contentRect: NSRect(x: 0, y: 0, width: 880, height: 600),
+                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
             )
-            window.setContentSize(NSSize(width: 840, height: 560))
+            window.setContentSize(NSSize(width: 880, height: 600))
             center(window, on: activeScreen())
             window.title = title
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.toolbarStyle = .preference
-            window.minSize = NSSize(width: 820, height: 520)
+            window.toolbarStyle = .unified
+            window.minSize = NSSize(width: 800, height: 520)
             window.contentViewController = makeContent()
             window.isReleasedWhenClosed = false
             window.isMovableByWindowBackground = true
             window.level = .normal
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            let delegate = WindowCloseDelegate { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.preferencesWindow?.isVisible != true else { return }
+                    self.preferencesWindow?.contentViewController = nil
+                    self.preferencesWindow = nil
+                    self.preferencesWindowDelegate = nil
+                    self.onPanelDismissed?()
+                }
+            }
+            window.delegate = delegate
+            preferencesWindowDelegate = delegate
             preferencesWindow = window
         }
 
@@ -544,9 +678,10 @@ final class AppWindowCoordinator {
     }
 
     func showCaptureHistory(contentViewController: NSViewController, title: String) {
+        onUserActivity?()
         if captureHistoryWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
+                contentRect: NSRect(x: 0, y: 0, width: 860, height: 620),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
@@ -557,10 +692,58 @@ final class AppWindowCoordinator {
             window.toolbarStyle = .unified
             window.minSize = NSSize(width: 720, height: 500)
             window.isReleasedWhenClosed = false
+            let delegate = WindowCloseDelegate { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.captureHistoryWindow?.isVisible != true else { return }
+                    self.captureHistoryWindow?.contentViewController = nil
+                    self.captureHistoryWindow = nil
+                    self.captureHistoryWindowDelegate = nil
+                    self.onPanelDismissed?()
+                }
+            }
+            window.delegate = delegate
+            captureHistoryWindowDelegate = delegate
             captureHistoryWindow = window
         }
 
         guard let window = captureHistoryWindow else { return }
+        window.contentViewController = contentViewController
+        center(window, on: activeScreen())
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showMediaHistory(contentViewController: NSViewController, title: String) {
+        onUserActivity?()
+        if mediaHistoryWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 880, height: 620),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = title
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.toolbarStyle = .unified
+            window.minSize = NSSize(width: 740, height: 520)
+            window.isReleasedWhenClosed = false
+            let delegate = WindowCloseDelegate { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.mediaHistoryWindow?.isVisible != true else { return }
+                    self.mediaHistoryWindow?.contentViewController = nil
+                    self.mediaHistoryWindow = nil
+                    self.mediaHistoryWindowDelegate = nil
+                    self.onPanelDismissed?()
+                }
+            }
+            window.delegate = delegate
+            mediaHistoryWindowDelegate = delegate
+            mediaHistoryWindow = window
+        }
+
+        guard let window = mediaHistoryWindow else { return }
+        window.title = title
         window.contentViewController = contentViewController
         center(window, on: activeScreen())
         window.makeKeyAndOrderFront(nil)
@@ -599,13 +782,16 @@ final class AppWindowCoordinator {
 
     func hideRecordingControl() {
         recordingControlWindow?.orderOut(nil)
+        recordingControlWindow?.contentView = nil
+        recordingControlWindow = nil
     }
 
     func showRecordingPreview(
         size: NSSize,
         makeContent: () -> NSViewController
     ) {
-        recordingPreviewWindow?.orderOut(nil)
+        onUserActivity?()
+        hideRecordingPreview()
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable, .utilityWindow],
@@ -616,6 +802,17 @@ final class AppWindowCoordinator {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
+        let delegate = WindowCloseDelegate { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.recordingPreviewWindow?.isVisible != true else { return }
+                self.recordingPreviewWindow?.contentViewController = nil
+                self.recordingPreviewWindow = nil
+                self.recordingPreviewWindowDelegate = nil
+                self.onPanelDismissed?()
+            }
+        }
+        panel.delegate = delegate
+        recordingPreviewWindowDelegate = delegate
         if let screen = activeScreen() {
             panel.setFrameOrigin(NSPoint(
                 x: screen.visibleFrame.maxX - panel.frame.width - 24,
@@ -632,9 +829,13 @@ final class AppWindowCoordinator {
 
     func hideRecordingPreview() {
         recordingPreviewWindow?.orderOut(nil)
+        recordingPreviewWindow?.contentViewController = nil
+        recordingPreviewWindow = nil
+        recordingPreviewWindowDelegate = nil
     }
 
     func showRecordingHistory(contentViewController: NSViewController, title: String) {
+        onUserActivity?()
         if recordingHistoryWindow == nil {
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
@@ -644,6 +845,17 @@ final class AppWindowCoordinator {
             )
             window.title = title
             window.isReleasedWhenClosed = false
+            let delegate = WindowCloseDelegate { [weak self] in
+                DispatchQueue.main.async {
+                    guard let self, self.recordingHistoryWindow?.isVisible != true else { return }
+                    self.recordingHistoryWindow?.contentViewController = nil
+                    self.recordingHistoryWindow = nil
+                    self.recordingHistoryWindowDelegate = nil
+                    self.onPanelDismissed?()
+                }
+            }
+            window.delegate = delegate
+            recordingHistoryWindowDelegate = delegate
             recordingHistoryWindow = window
         }
 
@@ -702,6 +914,15 @@ final class AppWindowCoordinator {
         popover.contentViewController = NSHostingController(
             rootView: LocalizedRootView { content }
         )
+        let delegate = PopoverCloseDelegate { [weak self] in
+            self?.calendarPopover?.contentViewController = nil
+            self?.calendarPopover = nil
+            self?.calendarPopoverController = nil
+            self?.calendarPopoverDelegate = nil
+            self?.onPanelDismissed?()
+        }
+        popover.delegate = delegate
+        calendarPopoverDelegate = delegate
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         calendarPopover = popover
         calendarPopoverController = popover.contentViewController as? NSHostingController<LocalizedRootView<CalendarPopoverView>>
@@ -717,9 +938,16 @@ final class AppWindowCoordinator {
     }
 
     func dismissCalendarPopover() {
-        calendarPopover?.performClose(nil)
-        calendarPopover = nil
-        calendarPopoverController = nil
+        guard let calendarPopover else { return }
+        if calendarPopover.isShown {
+            calendarPopover.performClose(nil)
+        } else {
+            calendarPopover.contentViewController = nil
+            self.calendarPopover = nil
+            calendarPopoverController = nil
+            calendarPopoverDelegate = nil
+            onPanelDismissed?()
+        }
     }
 
     func calendarPopoverContains(

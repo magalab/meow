@@ -3,18 +3,62 @@ import SwiftUI
 import MeowLauncher
 
 @MainActor
-private enum SearchItemImageCache {
+enum SearchItemImageCache {
     static let appIcons: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
-        cache.countLimit = 160
+        cache.countLimit = 120
+        cache.totalCostLimit = 4 * 1024 * 1024
         return cache
     }()
 
     static let clipboardImages: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
-        cache.countLimit = 80
+        cache.countLimit = 48
+        cache.totalCostLimit = 8 * 1024 * 1024
         return cache
     }()
+
+    static func purge() {
+        appIcons.removeAllObjects()
+        clipboardImages.removeAllObjects()
+    }
+
+    static func downscaledAppIcon(forFile path: String, pointSize: CGFloat = 32) -> NSImage {
+        let rawIcon = NSWorkspace.shared.icon(forFile: path)
+        let pixelSize = Int(pointSize * 2)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pixelSize,
+            pixelsHigh: pixelSize,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return rawIcon
+        }
+        rep.size = NSSize(width: pointSize, height: pointSize)
+        NSGraphicsContext.saveGraphicsState()
+        if let context = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = context
+            context.imageInterpolation = .high
+            rawIcon.draw(
+                in: NSRect(x: 0, y: 0, width: pointSize, height: pointSize),
+                from: .zero,
+                operation: .copy,
+                fraction: 1.0
+            )
+            context.flushGraphics()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let rasterized = NSImage(size: NSSize(width: pointSize, height: pointSize))
+        rasterized.addRepresentation(rep)
+        return rasterized
+    }
 }
 
 struct SearchItemIcon: View {
@@ -82,8 +126,8 @@ private struct LazyAppIconView: View {
                 return
             }
 
-            let image = NSWorkspace.shared.icon(forFile: path)
-            SearchItemImageCache.appIcons.setObject(image, forKey: cacheKey)
+            let image = SearchItemImageCache.downscaledAppIcon(forFile: path)
+            SearchItemImageCache.appIcons.setObject(image, forKey: cacheKey, cost: 32 * 32 * 4 * 4)
             nsImage = image
         }
         .onDisappear {
@@ -119,7 +163,8 @@ private struct LazyClipboardImageView: View {
             }
 
             guard let image = NSImage(contentsOfFile: path) else { return }
-            SearchItemImageCache.clipboardImages.setObject(image, forKey: cacheKey)
+            let estimatedCost = max(1024, Int(image.size.width * image.size.height * 4))
+            SearchItemImageCache.clipboardImages.setObject(image, forKey: cacheKey, cost: estimatedCost)
             nsImage = image
         }
         .onDisappear {

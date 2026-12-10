@@ -14,13 +14,14 @@ final class PinnedImageController {
 
     func pin(_ imageContent: ImageClipboardContent) {
         let path = imageContent.originalPath ?? imageContent.thumbnailPath
+        let url = URL(fileURLWithPath: path)
         guard let image = NSImage(contentsOfFile: path) else { return }
-        pin(image)
+        pin(image, fileURL: url)
     }
 
     func pin(_ artifact: CaptureArtifact) {
         guard let image = NSImage(contentsOf: artifact.imageURL) else { return }
-        pin(image)
+        pin(image, fileURL: artifact.imageURL)
     }
 
     func closeAll() {
@@ -31,10 +32,10 @@ final class PinnedImageController {
         windows.removeAll()
     }
 
-    private func pin(_ image: NSImage) {
+    private func pin(_ image: NSImage, fileURL: URL? = nil) {
         let id = UUID()
         let initialSize = fittedSize(for: image.size)
-        let panel = NSPanel(
+        let panel = ZoomablePinnedPanel(
             contentRect: NSRect(origin: .zero, size: initialSize),
             styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
@@ -54,6 +55,7 @@ final class PinnedImageController {
 
         let view = PinnedImageView(
             image: image,
+            fileURL: fileURL,
             onClose: { [weak self] in
                 self?.close(id)
             },
@@ -64,7 +66,12 @@ final class PinnedImageController {
         let hosting = NSHostingController(rootView: view)
         panel.contentViewController = hosting
         center(panel)
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            panel.animator().alphaValue = 1
+        }
         windows[id] = PinnedWindow(panel: panel, hostingController: hosting)
     }
 
@@ -105,8 +112,32 @@ final class PinnedImageController {
     }
 }
 
+private final class ZoomablePinnedPanel: NSPanel {
+    override func scrollWheel(with event: NSEvent) {
+        let delta = event.scrollingDeltaY
+        guard abs(delta) > 0.1 else {
+            super.scrollWheel(with: event)
+            return
+        }
+        let sensitivity: CGFloat = event.hasPreciseScrollingDeltas ? 0.004 : 0.04
+        let factor = max(0.85, min(1.15, 1 + delta * sensitivity))
+        let current = frame
+        let aspect = contentAspectRatio.width > 0 && contentAspectRatio.height > 0
+            ? contentAspectRatio.width / contentAspectRatio.height
+            : current.width / max(1, current.height)
+        let newWidth = min(max(160, current.width * factor), 1600)
+        let newHeight = max(100, newWidth / aspect)
+        let newOrigin = NSPoint(
+            x: current.midX - newWidth / 2,
+            y: current.midY - newHeight / 2
+        )
+        setFrame(NSRect(origin: newOrigin, size: NSSize(width: newWidth, height: newHeight)), display: true)
+    }
+}
+
 private struct PinnedImageView: View {
     let image: NSImage
+    let fileURL: URL?
     let onClose: () -> Void
     let onOpacityChanged: (Double) -> Void
 
@@ -123,6 +154,16 @@ private struct PinnedImageView: View {
 
             if isHovering {
                 HStack(spacing: 8) {
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                        .onDrag {
+                            if let fileURL, FileManager.default.fileExists(atPath: fileURL.path) {
+                                return NSItemProvider(contentsOf: fileURL) ?? NSItemProvider(object: image)
+                            }
+                            return NSItemProvider(object: image)
+                        }
                     Image(systemName: "circle.lefthalf.filled")
                         .font(.system(size: 11, weight: .semibold))
                     Slider(value: $opacity, in: 0.25...1, step: 0.05)

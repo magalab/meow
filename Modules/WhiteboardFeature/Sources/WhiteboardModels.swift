@@ -68,13 +68,56 @@ struct WhiteboardElementStyle: Codable, Equatable, Sendable {
     var lineWidth: Double
     var opacity: Double
     var fontSize: Double
+    var isDashed: Bool
+    var lineRouting: WhiteboardLineRouting
+
+    init(
+        strokeHex: String,
+        fillHex: String?,
+        lineWidth: Double,
+        opacity: Double,
+        fontSize: Double,
+        isDashed: Bool = false,
+        lineRouting: WhiteboardLineRouting = .straight
+    ) {
+        self.strokeHex = strokeHex
+        self.fillHex = fillHex
+        self.lineWidth = lineWidth
+        self.opacity = opacity
+        self.fontSize = fontSize
+        self.isDashed = isDashed
+        self.lineRouting = lineRouting
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case strokeHex
+        case fillHex
+        case lineWidth
+        case opacity
+        case fontSize
+        case isDashed
+        case lineRouting
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        strokeHex = try container.decode(String.self, forKey: .strokeHex)
+        fillHex = try container.decodeIfPresent(String.self, forKey: .fillHex)
+        lineWidth = try container.decode(Double.self, forKey: .lineWidth)
+        opacity = try container.decode(Double.self, forKey: .opacity)
+        fontSize = try container.decode(Double.self, forKey: .fontSize)
+        isDashed = try container.decodeIfPresent(Bool.self, forKey: .isDashed) ?? false
+        lineRouting = try container.decodeIfPresent(WhiteboardLineRouting.self, forKey: .lineRouting) ?? .straight
+    }
 
     static let `default` = WhiteboardElementStyle(
         strokeHex: "#1F2937",
         fillHex: nil,
         lineWidth: 3,
         opacity: 1,
-        fontSize: 20
+        fontSize: 20,
+        isDashed: false,
+        lineRouting: .straight
     )
 
     func normalized() -> WhiteboardElementStyle {

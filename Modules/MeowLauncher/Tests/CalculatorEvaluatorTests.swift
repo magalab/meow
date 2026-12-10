@@ -25,4 +25,21 @@ struct CalculatorTests {
         let largeNumber = String(repeating: "9", count: 100)
         #expect(calculator.evaluate("\(largeNumber) * \(largeNumber)") == nil)
     }
+
+    @Test
+    func implicitArithmeticQueryRejectsDatesAndRanges() {
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("12 * 34"))
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("100+50"))
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("100 - 20"))
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("20%"))
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("10/2"))
+        #expect(CalculatorEvaluator.isImplicitArithmeticQuery("(10-3)*2"))
+
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("2024-12-10"))
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("2024/12/10"))
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("10-20"))
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("400-800-1234"))
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("2026"))
+        #expect(!CalculatorEvaluator.isImplicitArithmeticQuery("safari"))
+    }
 }

@@ -35,6 +35,7 @@ public final class ClipboardStore: ObservableObject {
     private var captureGeneration: UInt64 = 0
     private var isMonitoring = false
     private var hasLoadedHistory = false
+    private var isTrimmedInMemory = false
     private var pendingLimitEnforcement = false
     private var retention: ClipboardRetention = .threeMonths
     private var imageStorageLimitMB = 512
@@ -42,7 +43,7 @@ public final class ClipboardStore: ObservableObject {
 
     public init(
         historyDirectory: URL? = nil,
-        memoryWindow: Int = 1000,
+        memoryWindow: Int = 250,
         legacyCacheDirectory: URL? = nil,
         monitoringPasteboard: NSPasteboard = .general,
         workspaceNotificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
@@ -130,6 +131,24 @@ public final class ClipboardStore: ObservableObject {
 
     public func getEntries() -> [ClipboardEntry] {
         entries
+    }
+
+    /// Shrinks the in-memory clipboard slice during idle/memory-pressure periods.
+    /// Full history remains safely persisted in SQLite and is restored on demand.
+    public func trimInMemoryCache(keepRecent: Int = 60) {
+        let target = max(20, keepRecent)
+        guard entries.count > target else { return }
+        let pinned = entries.filter(\.isPinned)
+        let regular = entries.filter { !$0.isPinned }.prefix(target)
+        entries = pinned + regular
+        isTrimmedInMemory = true
+    }
+
+    /// Restores the full in-memory window from SQLite if it was trimmed during idle.
+    public func restoreMemoryWindowIfNeeded() {
+        guard isTrimmedInMemory else { return }
+        isTrimmedInMemory = false
+        reloadHistory()
     }
 
     public func search(_ query: String, limit: Int = 200) async -> [ClipboardEntry] {

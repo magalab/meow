@@ -30,8 +30,10 @@ final class SpeechRecognitionService: ObservableObject {
     private var recognitionTask: Task<Void, Never>?
     private var recognitionTaskID: UUID?
     private var resetTask: Task<Void, Never>?
+    private var idleUnloadTask: Task<Void, Never>?
     private var isHotkeyHeld = false
     private var currentSettings = SpeechSettings.default
+    private let idleModelUnloadDelay: Duration = .seconds(300)
 
     init(
         modelStore: SpeechModelStore,
@@ -88,6 +90,8 @@ final class SpeechRecognitionService: ObservableObject {
         guard currentSettings.enabled, !state.isActive else { return }
         isHotkeyHeld = true
         resetTask?.cancel()
+        idleUnloadTask?.cancel()
+        idleUnloadTask = nil
 
         guard modelStore.isInstalled else {
             setTransientState(.needsModel)
@@ -282,6 +286,30 @@ final class SpeechRecognitionService: ObservableObject {
             guard self.recognitionTaskID == recognitionTaskID else { return }
             self.recognitionTask = nil
             self.recognitionTaskID = nil
+            self.scheduleIdleModelUnload()
+        }
+    }
+
+    func unloadModelIfIdle() {
+        guard !state.isActive, recognitionTask == nil else { return }
+        idleUnloadTask?.cancel()
+        idleUnloadTask = nil
+        Task { [recognitionEngine] in
+            await recognitionEngine.unload()
+        }
+    }
+
+    private func scheduleIdleModelUnload() {
+        idleUnloadTask?.cancel()
+        let delay = idleModelUnloadDelay
+        idleUnloadTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.unloadModelIfIdle()
         }
     }
 

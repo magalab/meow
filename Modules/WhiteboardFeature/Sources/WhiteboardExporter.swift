@@ -132,28 +132,54 @@ enum WhiteboardExporter {
         let frame = element.frame
         let stroke = escape(element.style.strokeHex)
         let fill = escape(element.style.fillHex ?? "none")
-        let common = "stroke=\"\(stroke)\" fill=\"\(fill)\" stroke-width=\"\(number(element.style.lineWidth))\" opacity=\"\(number(element.style.opacity))\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
+        let dashAttr = element.style.isDashed
+            ? " stroke-dasharray=\"\(number(max(6, element.style.lineWidth * 3))) \(number(max(4, element.style.lineWidth * 2)))\""
+            : ""
+        let common = "stroke=\"\(stroke)\" fill=\"\(fill)\" stroke-width=\"\(number(element.style.lineWidth))\" opacity=\"\(number(element.style.opacity))\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\(dashAttr)"
         let transform = element.rotation == 0
             ? ""
             : " transform=\"rotate(\(number(element.rotation * 180 / .pi)) \(number(frame.midX)) \(number(frame.midY)))\""
+        let shapeLabel: String = {
+            guard let text = element.text, !text.isEmpty else { return "" }
+            return "<text x=\"\(number(frame.midX))\" y=\"\(number(frame.midY))\" fill=\"\(stroke)\" font-size=\"\(number(element.style.fontSize))\" font-family=\"-apple-system, BlinkMacSystemFont, sans-serif\" text-anchor=\"middle\" dominant-baseline=\"central\" opacity=\"\(number(element.style.opacity))\"\(transform)>\(escape(text))</text>\n"
+        }()
         switch element.kind {
         case .rectangle:
-            return "<rect x=\"\(number(frame.minX))\" y=\"\(number(frame.minY))\" width=\"\(number(frame.width))\" height=\"\(number(frame.height))\" \(common)\(transform)/>\n"
+            return "<rect x=\"\(number(frame.minX))\" y=\"\(number(frame.minY))\" width=\"\(number(frame.width))\" height=\"\(number(frame.height))\" \(common)\(transform)/>\n\(shapeLabel)"
         case .ellipse:
-            return "<ellipse cx=\"\(number(frame.midX))\" cy=\"\(number(frame.midY))\" rx=\"\(number(frame.width / 2))\" ry=\"\(number(frame.height / 2))\" \(common)\(transform)/>\n"
+            return "<ellipse cx=\"\(number(frame.midX))\" cy=\"\(number(frame.midY))\" rx=\"\(number(frame.width / 2))\" ry=\"\(number(frame.height / 2))\" \(common)\(transform)/>\n\(shapeLabel)"
         case .diamond:
             let points = "\(number(frame.midX)),\(number(frame.minY)) \(number(frame.maxX)),\(number(frame.midY)) \(number(frame.midX)),\(number(frame.maxY)) \(number(frame.minX)),\(number(frame.midY))"
-            return "<polygon points=\"\(points)\" \(common)\(transform)/>\n"
+            return "<polygon points=\"\(points)\" \(common)\(transform)/>\n\(shapeLabel)"
         case .arrow, .line, .freehand:
-            let points = element.points.map { "\(number($0.x)),\(number($0.y))" }.joined(separator: " ")
-            let lineStyle = "stroke=\"\(stroke)\" fill=\"none\" stroke-width=\"\(number(element.style.lineWidth))\" opacity=\"\(number(element.style.opacity))\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
-            var output = "<polyline points=\"\(points)\" \(lineStyle)\(transform)/>\n"
+            let lineStyle = "stroke=\"\(stroke)\" fill=\"none\" stroke-width=\"\(number(element.style.lineWidth))\" opacity=\"\(number(element.style.opacity))\" stroke-linecap=\"round\" stroke-linejoin=\"round\"\(dashAttr)"
+            var output: String
+            if (element.kind == .arrow || element.kind == .line),
+               element.points.count >= 2,
+               element.style.lineRouting == .curved
+            {
+                let start = element.points[0].cgPoint
+                let end = element.points[element.points.count - 1].cgPoint
+                let control = WhiteboardLineGeometry.curveControlPoint(from: start, to: end)
+                output = "<path d=\"M \(number(start.x)) \(number(start.y)) Q \(number(control.x)) \(number(control.y)) \(number(end.x)) \(number(end.y))\" \(lineStyle)\(transform)/>\n"
+            } else if (element.kind == .arrow || element.kind == .line),
+                      element.points.count >= 2,
+                      element.style.lineRouting == .elbow
+            {
+                let start = element.points[0].cgPoint
+                let end = element.points[element.points.count - 1].cgPoint
+                let vertices = WhiteboardLineGeometry.elbowPoints(from: start, to: end)
+                let points = vertices.map { "\(number($0.x)),\(number($0.y))" }.joined(separator: " ")
+                output = "<polyline points=\"\(points)\" \(lineStyle)\(transform)/>\n"
+            } else {
+                let points = element.points.map { "\(number($0.x)),\(number($0.y))" }.joined(separator: " ")
+                output = "<polyline points=\"\(points)\" \(lineStyle)\(transform)/>\n"
+            }
             if element.kind == .arrow,
                element.points.count >= 2,
                let endPoint = element.points.last?.cgPoint
             {
-                let previous = element.points[element.points.count - 2].cgPoint
-                let angle = atan2(endPoint.y - previous.y, endPoint.x - previous.x)
+                let angle = Double(WhiteboardLineGeometry.terminalAngle(for: element))
                 let length = max(10, element.style.lineWidth * 4)
                 let spread = Double.pi / 7
                 let first = CGPoint(

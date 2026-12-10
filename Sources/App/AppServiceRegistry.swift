@@ -14,16 +14,16 @@ final class AppServiceRegistry {
     let discoveryService = AppDiscoveryService()
     let launchHistoryStore = LaunchHistoryStore()
     let autoLaunchService = AutoLaunchService()
-    let keystrokeVisualizerService = KeystrokeVisualizerService()
-    let whiteboardFeatureController = WhiteboardFeatureController()
-    let healthReminderService = HealthReminderService()
-    let keepAwakeService = KeepAwakeService()
+    lazy var keystrokeVisualizerService = KeystrokeVisualizerService()
+    lazy var whiteboardFeatureController = WhiteboardFeatureController()
+    lazy var healthReminderService = HealthReminderService()
+    lazy var keepAwakeService = KeepAwakeService()
     let clipboardStore = ClipboardStore()
-    let captureOverlayController = CaptureOverlayController()
-    let scrollingCaptureHUDController = ScrollingCaptureHUDController()
+    lazy var captureOverlayController = CaptureOverlayController()
+    lazy var scrollingCaptureHUDController = ScrollingCaptureHUDController()
     lazy var recordingStore = RecordingStore()
     lazy var recordingNotificationService = RecordingNotificationService()
-    let cameraOverlayController = CameraOverlayController(
+    lazy var cameraOverlayController = CameraOverlayController(
         shapeTooltip: { shape in
             switch shape {
             case .rectangle: return L10n.recordingCameraShapeRectangle
@@ -39,13 +39,13 @@ final class AppServiceRegistry {
             }
         }
     )
-    let screenMagnifierController = ScreenMagnifierController()
-    let uploadSuccessHUDController = UploadSuccessHUDController()
+    lazy var screenMagnifierController = ScreenMagnifierController()
+    lazy var uploadSuccessHUDController = UploadSuccessHUDController()
     lazy var pinnedImageController = PinnedImageController()
     lazy var imageRecognitionService = ImageRecognitionService()
     lazy var preferencesNavigation = PreferencesNavigationState()
-    let translationService = TranslationService()
-    let textServiceProvider = TextServiceProvider()
+    lazy var translationService = TranslationService()
+    lazy var textServiceProvider = TextServiceProvider()
 
     lazy var screenCaptureService = ScreenCaptureService()
     lazy var recordingContentPickerController = RecordingContentPickerController()

@@ -45,8 +45,20 @@ final class AppCompositionRoot {
                 self?.authenticatorService.showPanel()
             },
             handleHealthCommand: { [weak self] in self?.healthReminderCoordinator.handle($0) },
-            handleScreenshotCommand: { [weak self] in self?.captureCoordinator.handle($0) },
-            handleRecordingCommand: { [weak self] in self?.recordingCoordinator.handle($0) },
+            handleScreenshotCommand: { [weak self] command in
+                if command == .openHistory {
+                    self?.preferencesCoordinator.showMediaHistory(initialTab: .screenshots)
+                } else {
+                    self?.captureCoordinator.handle(command)
+                }
+            },
+            handleRecordingCommand: { [weak self] command in
+                if command == .openHistory {
+                    self?.preferencesCoordinator.showMediaHistory(initialTab: .recordings)
+                } else {
+                    self?.recordingCoordinator.handle(command)
+                }
+            },
             handleWhiteboardCommand: { [weak self] in self?.whiteboardCoordinator.handle($0) },
             handleKeepAwakeCommand: { [weak self] in self?.keepAwakeCommandCoordinator.handleCommand() }
         )
@@ -54,11 +66,36 @@ final class AppCompositionRoot {
     private lazy var hotkeyRouter = AppHotkeyRouter(actions: makeHotkeyRouterActions())
     private lazy var mediaCommandRouter = AppMediaCommandRouter(actions: makeMediaCommandRouterActions())
     private lazy var settingsCoordinator = AppSettingsCoordinator(actions: makeSettingsActions())
+    private var keystrokeVisualizerServiceLoaded = false
     private var keystrokeVisualizerService: KeystrokeVisualizerService {
-        serviceRegistry.keystrokeVisualizerService
+        let isFirstAccess = !keystrokeVisualizerServiceLoaded
+        keystrokeVisualizerServiceLoaded = true
+        let service = serviceRegistry.keystrokeVisualizerService
+        if isFirstAccess {
+            service.onOverlayPlacementChanged = { [weak self] position, point in
+                guard let self else { return }
+                guard self.viewModel.settings.keystrokeVisualizerOverlayPosition != position ||
+                    self.viewModel.settings.keystrokeVisualizerOverlayPoint != point
+                else { return }
+                self.viewModel.updateKeystrokeOverlayPlacement(position: position, point: point)
+            }
+        }
+        return service
     }
+    private var whiteboardFeatureControllerLoaded = false
     private var whiteboardFeatureController: WhiteboardFeatureController {
-        serviceRegistry.whiteboardFeatureController
+        whiteboardFeatureControllerLoaded = true
+        return serviceRegistry.whiteboardFeatureController
+    }
+    private var healthReminderServiceLoaded = false
+    private var healthReminderService: HealthReminderService {
+        healthReminderServiceLoaded = true
+        return serviceRegistry.healthReminderService
+    }
+    private var keepAwakeServiceLoaded = false
+    private var keepAwakeService: KeepAwakeService {
+        keepAwakeServiceLoaded = true
+        return serviceRegistry.keepAwakeService
     }
     private lazy var whiteboardCoordinator = AppWhiteboardCoordinator(
         controller: whiteboardFeatureController,
@@ -88,7 +125,6 @@ final class AppCompositionRoot {
         service.apply(settings: viewModel.settings.systemMonitor, theme: viewModel.settings.theme)
         return service
     }()
-    private var healthReminderService: HealthReminderService { serviceRegistry.healthReminderService }
     private lazy var healthReminderCoordinator = AppHealthReminderCoordinator(
         actions: AppHealthReminderCoordinator.Actions(
             isEnabled: { [weak self] in self?.viewModel.settings.healthReminder.enabled ?? false },
@@ -119,7 +155,6 @@ final class AppCompositionRoot {
             presentError: { [weak self] in self?.presentKeepAwakeError($0) }
         )
     )
-    private var keepAwakeService: KeepAwakeService { serviceRegistry.keepAwakeService }
     private var clipboardStore: ClipboardStore { serviceRegistry.clipboardStore }
     private var screenCaptureService: ScreenCaptureService { serviceRegistry.screenCaptureService }
     private var captureOverlayController: CaptureOverlayController {
@@ -290,41 +325,42 @@ final class AppCompositionRoot {
         )
     )
     private lazy var preferencesCoordinator: AppPreferencesCoordinator = {
+        let makeCaptureHistoryView: @MainActor (AppTheme) -> CaptureHistoryView = { [weak self] theme in
+            self?.captureCoordinator.makeCaptureHistoryView(theme: theme) ?? CaptureHistoryView(
+                store: CaptureStore(),
+                theme: theme,
+                onCopy: { _ in },
+                onPin: { _ in },
+                onEdit: { _ in },
+                onRecognizeText: { _ in },
+                onTranslate: { _ in },
+                onScanQRCode: { _ in },
+                onAskAI: { _ in },
+                onSendToWhiteboard: nil,
+                onDelete: { _ in },
+                onClear: {}
+            )
+        }
         #if MEOW_VOICE
         let dependencies = AppPreferencesCoordinator.Dependencies(
             viewModel: viewModel,
             clipboardStore: clipboardStore,
             navigation: preferencesNavigation,
-            aiChatHistoryStore: aiChatHistoryStore,
-            keystrokeVisualizerService: keystrokeVisualizerService,
-            authenticatorService: authenticatorService,
-            healthReminderService: healthReminderService,
-            keepAwakeService: keepAwakeService,
-            fileUploadService: fileUploadService,
-            recordingStore: recordingStore,
-            makeCaptureHistoryView: { [weak self] theme in
-                self?.captureCoordinator.makeCaptureHistoryView(theme: theme) ?? CaptureHistoryView(
-                    store: CaptureStore(),
-                    theme: theme,
-                    onCopy: { _ in },
-                    onPin: { _ in },
-                    onEdit: { _ in },
-                    onRecognizeText: { _ in },
-                    onTranslate: { _ in },
-                    onScanQRCode: { _ in },
-                    onAskAI: { _ in },
-                    onSendToWhiteboard: nil,
-                    onDelete: { _ in },
-                    onClear: {}
-                )
-            },
+            getAIChatHistoryStore: { self.aiChatHistoryStore },
+            getKeystrokeVisualizerService: { self.keystrokeVisualizerService },
+            getAuthenticatorService: { self.authenticatorService },
+            getHealthReminderService: { self.healthReminderService },
+            getKeepAwakeService: { self.keepAwakeService },
+            getFileUploadService: { self.fileUploadService },
+            getRecordingStore: { self.recordingStore },
+            makeCaptureHistoryView: makeCaptureHistoryView,
             showRecordingTrimmer: { [weak self] url in
                 self?.recordingCoordinator.showRecordingTrimmer(for: url)
             },
             hideLauncher: { [weak self] in self?.launcherCoordinator.hide() },
-            speechModelStore: speechModelStore,
-            speechHistoryStore: speechHistoryStore,
-            speechRecognitionService: speechRecognitionService
+            getSpeechModelStore: { self.speechModelStore },
+            getSpeechHistoryStore: { self.speechHistoryStore },
+            getSpeechRecognitionService: { self.speechRecognitionService }
         )
         return AppPreferencesCoordinator(windowCoordinator: windowCoordinator, dependencies: dependencies)
         #else
@@ -332,29 +368,14 @@ final class AppCompositionRoot {
             viewModel: viewModel,
             clipboardStore: clipboardStore,
             navigation: preferencesNavigation,
-            aiChatHistoryStore: aiChatHistoryStore,
-            keystrokeVisualizerService: keystrokeVisualizerService,
-            authenticatorService: authenticatorService,
-            healthReminderService: healthReminderService,
-            keepAwakeService: keepAwakeService,
-            fileUploadService: fileUploadService,
-            recordingStore: recordingStore,
-            makeCaptureHistoryView: { [weak self] theme in
-                self?.captureCoordinator.makeCaptureHistoryView(theme: theme) ?? CaptureHistoryView(
-                    store: CaptureStore(),
-                    theme: theme,
-                    onCopy: { _ in },
-                    onPin: { _ in },
-                    onEdit: { _ in },
-                    onRecognizeText: { _ in },
-                    onTranslate: { _ in },
-                    onScanQRCode: { _ in },
-                    onAskAI: { _ in },
-                    onSendToWhiteboard: nil,
-                    onDelete: { _ in },
-                    onClear: {}
-                )
-            },
+            getAIChatHistoryStore: { self.aiChatHistoryStore },
+            getKeystrokeVisualizerService: { self.keystrokeVisualizerService },
+            getAuthenticatorService: { self.authenticatorService },
+            getHealthReminderService: { self.healthReminderService },
+            getKeepAwakeService: { self.keepAwakeService },
+            getFileUploadService: { self.fileUploadService },
+            getRecordingStore: { self.recordingStore },
+            makeCaptureHistoryView: makeCaptureHistoryView,
             showRecordingTrimmer: { [weak self] url in
                 self?.recordingCoordinator.showRecordingTrimmer(for: url)
             },
@@ -363,6 +384,25 @@ final class AppCompositionRoot {
         return AppPreferencesCoordinator(windowCoordinator: windowCoordinator, dependencies: dependencies)
         #endif
     }()
+    private lazy var idleMemoryReclaimer = IdleMemoryReclaimer(
+        actions: IdleMemoryReclaimer.Actions(
+            purgeImageCaches: {
+                SearchItemImageCache.purge()
+            },
+            trimClipboardMemory: { [weak self] in
+                self?.clipboardStore.trimInMemoryCache(keepRecent: 60)
+            },
+            releaseIdleWindows: { [weak self] in
+                self?.windowCoordinator.releaseIdleWindowResources()
+            },
+            unloadSpeechModelIfIdle: { [weak self] in
+                #if MEOW_VOICE
+                guard let self, self.speechRecognitionServiceLoaded else { return }
+                self.speechRecognitionService.unloadModelIfIdle()
+                #endif
+            }
+        )
+    )
     private var viewModel: LauncherViewModel!
     func applicationDidFinishLaunching(_: Notification) {
         lifecycleCoordinator.applicationDidFinishLaunching()
@@ -383,15 +423,15 @@ final class AppCompositionRoot {
         viewModel.onSettingsChanged = { [weak self] settings in
             self?.apply(settings: settings)
         }
-        keystrokeVisualizerService.onOverlayPlacementChanged = { [weak self] position, point in
-            guard let self else { return }
-            guard self.viewModel.settings.keystrokeVisualizerOverlayPosition != position ||
-                self.viewModel.settings.keystrokeVisualizerOverlayPoint != point
-            else { return }
-
-            self.viewModel.updateKeystrokeOverlayPlacement(position: position, point: point)
-        }
         viewModel.load()
+
+        windowCoordinator.onUserActivity = { [weak self] in
+            self?.idleMemoryReclaimer.noteUserActivity()
+        }
+        windowCoordinator.onPanelDismissed = { [weak self] in
+            self?.idleMemoryReclaimer.scheduleIdleReclaim()
+        }
+        idleMemoryReclaimer.start()
 
         textActionCoordinator.installServicesProvider(textServiceProvider)
     }
@@ -560,9 +600,15 @@ final class AppCompositionRoot {
             },
             applyAlwaysOnServices: { [weak self] settings in
                 guard let self else { return }
-                self.keystrokeVisualizerService.apply(settings: settings)
-                self.healthReminderService.apply(settings: settings)
-                self.keepAwakeService.apply(settings: settings.keepAwake)
+                if settings.keystrokeVisualizerEnabled || self.keystrokeVisualizerServiceLoaded {
+                    self.keystrokeVisualizerService.apply(settings: settings)
+                }
+                if settings.healthReminder.enabled || self.healthReminderServiceLoaded {
+                    self.healthReminderService.apply(settings: settings)
+                }
+                if settings.keepAwake.enabled || self.keepAwakeServiceLoaded {
+                    self.keepAwakeService.apply(settings: settings.keepAwake)
+                }
             },
             applySpeechSettings: { [weak self] settings in
                 #if MEOW_VOICE
@@ -583,8 +629,11 @@ final class AppCompositionRoot {
             },
             applyWhiteboardSettings: { [weak self] settings in
                 guard let self else { return }
-                self.whiteboardCoordinator.apply(settings.whiteboard)
-                if !settings.whiteboard.normalized().enabled {
+                let normalized = settings.whiteboard.normalized()
+                if normalized.enabled || self.whiteboardFeatureControllerLoaded {
+                    self.whiteboardCoordinator.apply(settings.whiteboard)
+                }
+                if !normalized.enabled {
                     self.viewModel.setWhiteboardHotkeyRegistrationError(nil)
                 }
             },
@@ -694,14 +743,21 @@ final class AppCompositionRoot {
         AppLifecycleCoordinator.Actions(
             systemDidWake: { [weak self] in
                 guard let self else { return }
-                self.keepAwakeService.systemDidWake()
+                if self.keepAwakeServiceLoaded {
+                    self.keepAwakeService.systemDidWake()
+                }
                 self.refreshDateUIAfterWake()
             },
             systemWillSleep: { [weak self] in
-                self?.keepAwakeService.systemWillSleep()
+                guard let self else { return }
+                if self.keepAwakeServiceLoaded {
+                    self.keepAwakeService.systemWillSleep()
+                }
+                self.idleMemoryReclaimer.reclaimImmediately(reason: "system-sleep")
             },
             retryPermissions: { [weak self] in
-                self?.keystrokeVisualizerService.retryAfterPermissionChange()
+                guard let self, self.keystrokeVisualizerServiceLoaded else { return }
+                self.keystrokeVisualizerService.retryAfterPermissionChange()
             },
             refreshSpeechPermission: { [weak self] in
                 #if MEOW_VOICE
@@ -712,7 +768,8 @@ final class AppCompositionRoot {
                 #endif
             },
             shutdownWhiteboard: { [weak self] in
-                self?.whiteboardFeatureController.shutdown()
+                guard let self, self.whiteboardFeatureControllerLoaded else { return }
+                self.whiteboardFeatureController.shutdown()
             },
             unregisterHotkeys: { [weak self] in
                 self?.hotkeyCoordinator.unregister()
@@ -787,7 +844,8 @@ final class AppCompositionRoot {
                 #endif
             },
             stopKeystrokeVisualizer: { [weak self] in
-                self?.keystrokeVisualizerService.stop()
+                guard let self, self.keystrokeVisualizerServiceLoaded else { return }
+                self.keystrokeVisualizerService.stop()
             },
             systemMonitorServiceLoaded: { [weak self] in
                 self?.systemMonitorServiceLoaded == true
@@ -796,10 +854,12 @@ final class AppCompositionRoot {
                 self?.systemMonitorService.stop()
             },
             stopHealthReminder: { [weak self] in
-                self?.healthReminderService.stop()
+                guard let self, self.healthReminderServiceLoaded else { return }
+                self.healthReminderService.stop()
             },
             stopKeepAwake: { [weak self] in
-                await self?.keepAwakeService.stop()
+                guard let self, self.keepAwakeServiceLoaded else { return }
+                await self.keepAwakeService.stop()
             },
             stopClipboardMonitoring: { [weak self] in
                 self?.clipboardStore.stopMonitoring()
@@ -811,6 +871,7 @@ final class AppCompositionRoot {
                 self?.dockIconService.stop()
             },
             removeEventMonitors: { [weak self] in
+                self?.idleMemoryReclaimer.stop()
                 self?.windowCoordinator.removeEventMonitors()
             },
             shutdownUploads: { [weak self] in

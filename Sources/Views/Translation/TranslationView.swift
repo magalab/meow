@@ -6,29 +6,98 @@ import NaturalLanguage
 // MARK: - Public panel view
 
 /// Top-level SwiftUI view for the floating translation panel.
+enum TranslationLanguageResolver {
+    static func makeConfiguration(for text: String) -> TranslationSession.Configuration {
+        let sourceIdentifier = detectLanguageIdentifier(for: text)
+        let targetIdentifier = preferredTargetIdentifier(sourceIdentifier: sourceIdentifier)
+
+        // Never leave source nil, otherwise Translation may show a language picker.
+        let source = Locale.Language(
+            identifier: sourceIdentifier ?? fallbackSourceIdentifier(forTargetIdentifier: targetIdentifier)
+        )
+        let target = Locale.Language(identifier: targetIdentifier)
+        return TranslationSession.Configuration(source: source, target: target)
+    }
+
+    private static func detectLanguageIdentifier(for text: String) -> String? {
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        if let lang = recognizer.dominantLanguage, lang != .undetermined {
+            let id = lang.rawValue.lowercased()
+            if id.hasPrefix("zh") {
+                return "zh-Hans"
+            }
+            if id.hasPrefix("en") {
+                return "en"
+            }
+            return lang.rawValue
+        }
+        if text.unicodeScalars.contains(where: { (0x4E00 ... 0x9FFF).contains($0.value) }) {
+            return "zh-Hans"
+        }
+        if text.contains(where: { $0.isASCII && $0.isLetter }) {
+            return "en"
+        }
+        return nil
+    }
+
+    private static func preferredTargetIdentifier(sourceIdentifier: String?) -> String {
+        let systemPreferred = Locale.preferredLanguages.first?.lowercased() ?? "en"
+        var target = systemPreferred.hasPrefix("zh") ? "zh-Hans" : "en"
+
+        guard let sourceIdentifier else { return target }
+        let source = sourceIdentifier.lowercased()
+
+        // If source and target are the same family, flip to the opposite language.
+        if source.hasPrefix("zh"), target.lowercased().hasPrefix("zh") {
+            target = "en"
+        } else if source.hasPrefix("en"), target.lowercased().hasPrefix("en") {
+            target = "zh-Hans"
+        }
+
+        return target
+    }
+
+    private static func fallbackSourceIdentifier(forTargetIdentifier targetIdentifier: String) -> String {
+        targetIdentifier.lowercased().hasPrefix("zh") ? "en" : "zh-Hans"
+    }
+}
+
 struct TranslationPanelView: View {
     @ObservedObject private var lang = LanguageManager.shared
-    private let panelWidth: CGFloat = 560
+    @Environment(\.colorScheme) private var colorScheme
+    private let panelWidth: CGFloat = 520
 
     let sourceText: String
     /// Set true when capture() found that AX permission is missing.
     var axPermissionDenied: Bool = false
     var sourceImagePath: String?
+    var theme: AppTheme = .gingerCat
     let onDismiss: () -> Void
+
+    private var palette: ThemePalette {
+        MeowTheme.palette(theme: theme, scheme: colorScheme)
+    }
 
     var body: some View {
         let _ = lang.refreshToken
-        if axPermissionDenied && sourceText.isEmpty {
-            noPermissionView
-        } else if sourceText.isEmpty {
-            noSelectionView
-        } else {
-            TranslationContentView(
-                sourceText: sourceText,
-                sourceImagePath: sourceImagePath,
-                onDismiss: onDismiss
-            )
+        Group {
+            if axPermissionDenied && sourceText.isEmpty {
+                noPermissionView
+            } else if sourceText.isEmpty {
+                noSelectionView
+            } else {
+                TranslationContentView(
+                    sourceText: sourceText,
+                    sourceImagePath: sourceImagePath,
+                    onDismiss: onDismiss
+                )
+            }
         }
+        .frame(minWidth: panelWidth, maxWidth: panelWidth, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            MeowGlassSurface(palette: palette, material: .hudWindow, cornerRadius: 14)
+        )
     }
 
     private var noPermissionView: some View {
@@ -78,7 +147,7 @@ struct TranslationPanelView: View {
 // MARK: - Translation view
 
 private struct TranslationContentView: View {
-    private let panelWidth: CGFloat = 560
+    private let panelWidth: CGFloat = 520
 
     let sourceText: String
     let sourceImagePath: String?
@@ -94,14 +163,14 @@ private struct TranslationContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Divider()
+            Divider().opacity(0.45)
             sourceSection
-            Divider()
+            Divider().opacity(0.45)
             translationSection
         }
-        .frame(width: panelWidth)
+        .frame(minWidth: panelWidth, maxWidth: panelWidth, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
-            config = makeConfiguration(for: sourceText)
+            config = TranslationLanguageResolver.makeConfiguration(for: sourceText)
         }
         .translationTask(config) { session in
             isTranslating = true
@@ -118,80 +187,24 @@ private struct TranslationContentView: View {
         }
     }
 
-    private func makeConfiguration(for text: String) -> TranslationSession.Configuration {
-        let sourceIdentifier = detectLanguageIdentifier(for: text)
-        let targetIdentifier = preferredTargetIdentifier(sourceIdentifier: sourceIdentifier)
-
-        // Never leave source nil, otherwise Translation may show a language picker.
-        let source = Locale.Language(
-            identifier: sourceIdentifier ?? fallbackSourceIdentifier(forTargetIdentifier: targetIdentifier)
-        )
-        let target = Locale.Language(identifier: targetIdentifier)
-        return TranslationSession.Configuration(source: source, target: target)
-    }
-
-    private func detectLanguageIdentifier(for text: String) -> String? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        guard let lang = recognizer.dominantLanguage else { return nil }
-        let id = lang.rawValue.lowercased()
-        if id.hasPrefix("zh") {
-            return "zh-Hans"
-        }
-        if id.hasPrefix("en") {
-            return "en"
-        }
-        // Fast heuristic for mixed/short text where NL may return nil/und.
-        if text.contains(where: { $0.isASCII && $0.isLetter }) {
-            return "en"
-        }
-        if text.unicodeScalars.contains(where: { scalar in
-            (0x4E00 ... 0x9FFF).contains(scalar.value)
-        }) {
-            return "zh-Hans"
-        }
-        return nil
-    }
-
-    private func preferredTargetIdentifier(sourceIdentifier: String?) -> String {
-        let systemPreferred = Locale.preferredLanguages.first?.lowercased() ?? "en"
-        var target = systemPreferred.hasPrefix("zh") ? "zh-Hans" : "en"
-
-        guard let sourceIdentifier else { return target }
-        let source = sourceIdentifier.lowercased()
-
-        // If source and target are the same family, flip to the opposite language.
-        if source.hasPrefix("zh"), target.lowercased().hasPrefix("zh") {
-            target = "en"
-        } else if source.hasPrefix("en"), target.lowercased().hasPrefix("en") {
-            target = "zh-Hans"
-        }
-
-        return target
-    }
-
-    private func fallbackSourceIdentifier(forTargetIdentifier targetIdentifier: String) -> String {
-        targetIdentifier.lowercased().hasPrefix("zh") ? "en" : "zh-Hans"
-    }
-
     // MARK: Sub-views
 
     private var header: some View {
         HStack {
             Label(L10n.translateTitle, systemImage: "translate")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.system(size: 13.5, weight: .semibold, design: .rounded))
             Spacer()
             Button {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 16))
+                    .font(.system(size: 15))
                     .foregroundStyle(.tertiary)
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
     }
 
     private var sourceSection: some View {
@@ -274,14 +287,14 @@ private struct TranslationContentView: View {
     }
 
     private var sourceSectionHeight: CGFloat {
-        estimatedSectionHeight(for: sourceText, minHeight: 96, maxHeight: 210)
+        estimatedSectionHeight(for: sourceText, minHeight: 54, maxHeight: 190)
     }
 
     private var translationSectionHeight: CGFloat {
         if translatedText.isEmpty {
-            return max(110, sourceSectionHeight - 8)
+            return max(64, sourceSectionHeight)
         }
-        return estimatedSectionHeight(for: translatedText, minHeight: 110, maxHeight: 220)
+        return estimatedSectionHeight(for: translatedText, minHeight: 64, maxHeight: 210)
     }
 
     private func estimatedSectionHeight(for text: String, minHeight: CGFloat, maxHeight: CGFloat) -> CGFloat {

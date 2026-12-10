@@ -119,7 +119,7 @@ final class PostCaptureActionsController {
             ?? NSScreen.main
             ?? NSScreen.screens.first
         if let visibleFrame = screen?.visibleFrame {
-            let margin: CGFloat = 28
+            let margin: CGFloat = 24
             let maxWidth = max(260, visibleFrame.width - margin * 2)
             let maxHeight = max(72, visibleFrame.height - margin * 2)
             let targetWidth = min(panel.frame.width, maxWidth)
@@ -127,11 +127,12 @@ final class PostCaptureActionsController {
             if targetWidth != panel.frame.width || targetHeight != panel.frame.height {
                 panel.setContentSize(NSSize(width: targetWidth, height: targetHeight))
             }
-            let originX = visibleFrame.midX - panel.frame.width / 2
-            let originY = visibleFrame.midY - panel.frame.height / 2
+            // Anchor cleanly to the bottom-right corner (native macOS screenshot preview position).
+            let originX = visibleFrame.maxX - panel.frame.width - margin
+            let originY = visibleFrame.minY + margin
             panel.setFrameOrigin(NSPoint(
-                x: max(visibleFrame.minX + margin, min(originX, visibleFrame.maxX - panel.frame.width - margin)),
-                y: max(visibleFrame.minY + margin, min(originY, visibleFrame.maxY - panel.frame.height - margin))
+                x: max(visibleFrame.minX + margin, originX),
+                y: max(visibleFrame.minY + margin, originY)
             ))
         } else {
             panel.center()
@@ -139,7 +140,12 @@ final class PostCaptureActionsController {
 
         self.panel = panel
         hostingController = hosting
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            panel.animator().alphaValue = 1
+        }
         scheduleDismiss()
     }
 
@@ -198,6 +204,13 @@ private struct PostCaptureActionsView: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: 56, height: 56)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+                    )
+                    .onDrag {
+                        NSItemProvider(contentsOf: artifact.imageURL) ?? NSItemProvider(object: image)
+                    }
             }
 
             WindowDragHandle()

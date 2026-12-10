@@ -14,6 +14,11 @@ enum WhiteboardRenderer {
         context.setLineCap(.round)
         context.setLineJoin(.round)
         context.setStrokeColor(NSColor(whiteboardHex: element.style.strokeHex).cgColor)
+        if element.style.isDashed {
+            let dash = max(6, CGFloat(element.style.lineWidth) * 3)
+            let gap = max(4, CGFloat(element.style.lineWidth) * 2)
+            context.setLineDash(phase: 0, lengths: [dash, gap])
+        }
         if let fillHex = element.style.fillHex {
             context.setFillColor(NSColor(whiteboardHex: fillHex).cgColor)
         }
@@ -28,8 +33,10 @@ enum WhiteboardRenderer {
         switch element.kind {
         case .rectangle:
             drawPath(CGPath(rect: frame, transform: nil), element: element, in: context)
+            drawCenteredShapeLabel(element)
         case .ellipse:
             drawPath(CGPath(ellipseIn: frame, transform: nil), element: element, in: context)
+            drawCenteredShapeLabel(element)
         case .diamond:
             let path = CGMutablePath()
             path.move(to: CGPoint(x: frame.midX, y: frame.minY))
@@ -38,6 +45,7 @@ enum WhiteboardRenderer {
             path.addLine(to: CGPoint(x: frame.minX, y: frame.midY))
             path.closeSubpath()
             drawPath(path, element: element, in: context)
+            drawCenteredShapeLabel(element)
         case .arrow, .line:
             drawLine(element, arrowhead: element.kind == .arrow, in: context)
         case .freehand:
@@ -124,17 +132,32 @@ enum WhiteboardRenderer {
     ) {
         guard element.points.count >= 2 else { return }
         let start = element.points[0].cgPoint
-        let previous = element.points[element.points.count - 2].cgPoint
         let end = element.points[element.points.count - 1].cgPoint
         context.beginPath()
-        context.move(to: start)
-        for point in element.points.dropFirst() {
-            context.addLine(to: point.cgPoint)
+        switch element.style.lineRouting {
+        case .straight:
+            context.move(to: start)
+            for point in element.points.dropFirst() {
+                context.addLine(to: point.cgPoint)
+            }
+        case .curved:
+            let control = WhiteboardLineGeometry.curveControlPoint(from: start, to: end)
+            context.move(to: start)
+            context.addQuadCurve(to: end, control: control)
+        case .elbow:
+            let vertices = WhiteboardLineGeometry.elbowPoints(from: start, to: end)
+            if let first = vertices.first {
+                context.move(to: first)
+                for vertex in vertices.dropFirst() {
+                    context.addLine(to: vertex)
+                }
+            }
         }
         context.strokePath()
 
         guard arrowhead else { return }
-        let angle = atan2(end.y - previous.y, end.x - previous.x)
+        context.setLineDash(phase: 0, lengths: [])
+        let angle = WhiteboardLineGeometry.terminalAngle(for: element)
         let length = max(10, CGFloat(element.style.lineWidth) * 4)
         let spread = CGFloat.pi / 7
         context.beginPath()
@@ -149,6 +172,35 @@ enum WhiteboardRenderer {
             y: end.y - sin(angle + spread) * length
         ))
         context.strokePath()
+    }
+
+    private static func drawCenteredShapeLabel(_ element: WhiteboardElement) {
+        guard let text = element.text, !text.isEmpty else { return }
+        let insetRect = element.frame.insetBy(dx: 10, dy: 8)
+        guard insetRect.width > 12, insetRect.height > 12 else { return }
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byWordWrapping
+        let attributes: [NSAttributedString.Key: Any] = [
+            .foregroundColor: NSColor(whiteboardHex: element.style.strokeHex),
+            .font: NSFont.systemFont(ofSize: CGFloat(element.style.fontSize), weight: .medium),
+            .paragraphStyle: paragraph,
+        ]
+        let nsText = text as NSString
+        let measured = nsText.boundingRect(
+            with: insetRect.size,
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: attributes
+        )
+        let drawY = insetRect.midY - min(measured.height, insetRect.height) / 2
+        let targetRect = CGRect(
+            x: insetRect.minX,
+            y: drawY,
+            width: insetRect.width,
+            height: min(measured.height + 4, insetRect.height)
+        )
+        nsText.draw(with: targetRect, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attributes)
     }
 
     private static func drawText(_ element: WhiteboardElement) {

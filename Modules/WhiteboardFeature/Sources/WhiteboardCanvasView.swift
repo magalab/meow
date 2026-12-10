@@ -5,18 +5,27 @@ import UniformTypeIdentifiers
 @MainActor
 final class WhiteboardCanvasView: NSView {
     var isEditing = false {
-        didSet { needsDisplay = true }
+        didSet {
+            if !isEditing {
+                commitInlineTextEditor()
+            }
+            needsDisplay = true
+        }
     }
 
     private(set) var surfaceStyle: WhiteboardSurfaceStyle
     private(set) var guideStyle: WhiteboardGuideStyle
-    private let session: WhiteboardSession
+    let session: WhiteboardSession
     private var cancellables: Set<AnyCancellable> = []
     private var dragStart: CGPoint?
     private var dragCurrent: CGPoint?
     private var penPoints: [CGPoint] = []
     private var dragOperation: DragOperation?
     private var pasteOffset = 0
+    var inlineTextEditor: InlineTextEditorState?
+    private var activeSnapIndicator: CGPoint?
+    private var hoveredEraserElementID: UUID?
+    private var eraserCursorPoint: CGPoint?
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -37,6 +46,12 @@ final class WhiteboardCanvasView: NSView {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.needsDisplay = true }
             .store(in: &cancellables)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero,
+            options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        ))
     }
 
     @available(*, unavailable)
@@ -73,6 +88,20 @@ final class WhiteboardCanvasView: NSView {
         for element in session.document.elements
             where WhiteboardGeometry.renderedBounds(for: element).intersects(visibleSceneRect)
         {
+            if let editingID = inlineTextEditor?.editingElementID, element.id == editingID {
+                if element.kind == .text {
+                    continue
+                }
+                var withoutLabel = element
+                withoutLabel.text = nil
+                WhiteboardRenderer.draw(
+                    element: withoutLabel,
+                    selected: false,
+                    image: session.image(for: element.imageResourceID),
+                    in: context
+                )
+                continue
+            }
             WhiteboardRenderer.draw(
                 element: element,
                 selected: false,
@@ -98,11 +127,97 @@ final class WhiteboardCanvasView: NSView {
             drawSelection(in: context)
             drawMarquee(in: context)
         }
+        if isEditing, let snapPoint = activeSnapIndicator {
+            let radius = 6 / camera.zoom
+            let ringRect = CGRect(
+                x: snapPoint.x - radius,
+                y: snapPoint.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            )
+            context.saveGState()
+            context.setFillColor(NSColor.controlAccentColor.withAlphaComponent(0.28).cgColor)
+            context.fillEllipse(in: ringRect)
+            context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+            context.setLineWidth(2 / camera.zoom)
+            context.strokeEllipse(in: ringRect)
+            context.restoreGState()
+        }
+        if isEditing, session.selectedTool == .eraser {
+            drawEraserFeedback(camera: camera, in: context)
+        }
         context.restoreGState()
+    }
+
+    private func drawEraserFeedback(camera: WhiteboardCamera, in context: CGContext) {
+        if let hoveredID = hoveredEraserElementID,
+           let target = session.document.elements.first(where: { $0.id == hoveredID })
+        {
+            let bounds = WhiteboardGeometry.renderedBounds(for: target).insetBy(dx: -4 / camera.zoom, dy: -4 / camera.zoom)
+            context.saveGState()
+            context.setFillColor(NSColor.systemRed.withAlphaComponent(0.14).cgColor)
+            context.fill(bounds)
+            context.setStrokeColor(NSColor.systemRed.withAlphaComponent(0.85).cgColor)
+            context.setLineWidth(1.5 / camera.zoom)
+            context.setLineDash(phase: 0, lengths: [5 / camera.zoom, 3 / camera.zoom])
+            context.stroke(bounds)
+            context.restoreGState()
+        }
+        if let cursorPoint = eraserCursorPoint {
+            let radius = 10 / camera.zoom
+            let ringRect = CGRect(
+                x: cursorPoint.x - radius,
+                y: cursorPoint.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            )
+            context.saveGState()
+            context.setFillColor(NSColor.systemRed.withAlphaComponent(0.12).cgColor)
+            context.fillEllipse(in: ringRect)
+            context.setStrokeColor(NSColor.systemRed.withAlphaComponent(0.85).cgColor)
+            context.setLineWidth(1.5 / camera.zoom)
+            context.strokeEllipse(in: ringRect)
+            context.restoreGState()
+        }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard isEditing else { return }
+        let point = scenePoint(forWindowPoint: event.locationInWindow)
+
+        if session.selectedTool == .eraser {
+            activeSnapIndicator = nil
+            eraserCursorPoint = point
+            hoveredEraserElementID = hitElement(at: point)?.id
+            needsDisplay = true
+            return
+        }
+
+        if eraserCursorPoint != nil || hoveredEraserElementID != nil {
+            eraserCursorPoint = nil
+            hoveredEraserElementID = nil
+            needsDisplay = true
+        }
+
+        guard session.selectedTool == .arrow || session.selectedTool == .line else {
+            if activeSnapIndicator != nil {
+                activeSnapIndicator = nil
+                needsDisplay = true
+            }
+            return
+        }
+        let previous = activeSnapIndicator
+        _ = snappedEndpointIfApplicable(for: point)
+        if activeSnapIndicator != previous {
+            needsDisplay = true
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
         guard isEditing else { return }
+        if inlineTextEditor != nil {
+            commitInlineTextEditor()
+        }
         window?.makeFirstResponder(self)
         let point = scenePoint(forWindowPoint: event.locationInWindow)
 
@@ -110,7 +225,7 @@ final class WhiteboardCanvasView: NSView {
         case .select:
             if event.clickCount == 2,
                let hit = hitElement(at: point),
-               hit.kind == .text
+               hit.kind == .text || hit.kind == .rectangle || hit.kind == .ellipse || hit.kind == .diamond
             {
                 promptForText(element: hit)
                 return
@@ -121,10 +236,17 @@ final class WhiteboardCanvasView: NSView {
                 session.remove(ids: [hit.id])
             }
         case .text:
-            promptForText(at: point)
+            if let hit = hitElement(at: point),
+               hit.kind == .text || hit.kind == .rectangle || hit.kind == .ellipse || hit.kind == .diamond
+            {
+                promptForText(element: hit)
+            } else {
+                promptForText(at: point)
+            }
         default:
-            dragStart = point
-            dragCurrent = point
+            let startPoint = snappedEndpointIfApplicable(for: point)
+            dragStart = startPoint
+            dragCurrent = startPoint
             penPoints = session.selectedTool == .pen ? [point] : []
         }
         needsDisplay = true
@@ -136,9 +258,14 @@ final class WhiteboardCanvasView: NSView {
         let point = adjustedDrawingPoint(rawPoint, event: event)
 
         if session.selectedTool == .eraser {
+            eraserCursorPoint = point
             if let hit = hitElement(at: point) {
                 session.remove(ids: [hit.id])
+                hoveredEraserElementID = nil
+            } else {
+                hoveredEraserElementID = nil
             }
+            needsDisplay = true
             return
         }
 
@@ -192,7 +319,7 @@ final class WhiteboardCanvasView: NSView {
         }
 
         guard dragStart != nil else { return }
-        dragCurrent = point
+        dragCurrent = snappedEndpointIfApplicable(for: point)
         if session.selectedTool == .pen {
             penPoints.append(point)
         }
@@ -248,6 +375,24 @@ final class WhiteboardCanvasView: NSView {
         }
         if flags.contains(.command), characters == "d" {
             duplicateSelection()
+            return
+        }
+        if flags.contains(.command), characters == "]" || characters == "}" {
+            session.bringSelectedToFront()
+            return
+        }
+        if flags.contains(.command), characters == "[" || characters == "{" {
+            session.sendSelectedToBack()
+            return
+        }
+        if (event.keyCode == 36 || event.keyCode == 76),
+           !flags.contains(.command),
+           session.selectedElementIDs.count == 1,
+           let selectedID = session.selectedElementIDs.first,
+           let selected = session.document.elements.first(where: { $0.id == selectedID }),
+           selected.kind == .text || selected.kind == .rectangle || selected.kind == .ellipse || selected.kind == .diamond
+        {
+            promptForText(element: selected)
             return
         }
         if event.keyCode == 51 || event.keyCode == 117 {
@@ -611,7 +756,7 @@ final class WhiteboardCanvasView: NSView {
         return hypot(point.x - handle.x, point.y - handle.y) <= 9 / session.document.camera.zoom
     }
 
-    private func scenePoint(forWindowPoint windowPoint: CGPoint) -> CGPoint {
+    func scenePoint(forWindowPoint windowPoint: CGPoint) -> CGPoint {
         let point = convert(windowPoint, from: nil)
         let camera = session.document.camera
         return CGPoint(
@@ -620,7 +765,7 @@ final class WhiteboardCanvasView: NSView {
         )
     }
 
-    private func hitElement(at point: CGPoint) -> WhiteboardElement? {
+    func hitElement(at point: CGPoint) -> WhiteboardElement? {
         let tolerance = 8 / session.document.camera.zoom
         return session.document.elements.reversed().first {
             WhiteboardGeometry.contains(point, in: $0, tolerance: tolerance)
@@ -680,7 +825,36 @@ final class WhiteboardCanvasView: NSView {
         return element
     }
 
+    private func snappedEndpointIfApplicable(for point: CGPoint) -> CGPoint {
+        guard session.selectedTool == .arrow || session.selectedTool == .line else {
+            activeSnapIndicator = nil
+            return point
+        }
+        let tolerance = 18 / session.document.camera.zoom
+        if let match = WhiteboardLineGeometry.snapAnchor(
+            near: point,
+            in: session.document.elements,
+            tolerance: tolerance
+        ) {
+            activeSnapIndicator = match.point
+            return match.point
+        }
+        activeSnapIndicator = nil
+        return point
+    }
+
     private func binding(at point: CGPoint) -> WhiteboardElementBinding? {
+        let snapTolerance = 18 / session.document.camera.zoom
+        if let match = WhiteboardLineGeometry.snapAnchor(
+            near: point,
+            in: session.document.elements,
+            tolerance: snapTolerance
+        ) {
+            return WhiteboardElementBinding(
+                elementID: match.elementID,
+                normalizedPosition: match.normalizedPosition
+            )
+        }
         let tolerance = 8 / session.document.camera.zoom
         guard let target = session.document.elements.reversed().first(where: { element in
             switch element.kind {
@@ -808,7 +982,7 @@ final class WhiteboardCanvasView: NSView {
         }
     }
 
-    private func duplicateSelection() {
+    func duplicateSelection() {
         let elements = WhiteboardElementDuplicator.duplicate(
             selectedElements,
             offset: CGPoint(x: 20, y: 20)
@@ -882,50 +1056,7 @@ final class WhiteboardCanvasView: NSView {
         dragStart = nil
         dragCurrent = nil
         penPoints = []
-    }
-
-    private func promptForText(at point: CGPoint) {
-        let alert = NSAlert()
-        alert.messageText = WhiteboardLocalization.text("whiteboard.text.add")
-        alert.addButton(withTitle: WhiteboardLocalization.text("whiteboard.action.add"))
-        alert.addButton(withTitle: WhiteboardLocalization.text("whiteboard.action.cancel"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.placeholderString = WhiteboardLocalization.text("whiteboard.text.placeholder")
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let width = max(80, Double(text.count) * session.currentStyle.fontSize * 0.65)
-        session.add(WhiteboardElement(
-            kind: .text,
-            origin: WhiteboardPoint(point),
-            size: WhiteboardSize(width: width, height: session.currentStyle.fontSize * 1.5),
-            text: text,
-            style: session.currentStyle
-        ))
-    }
-
-    private func promptForText(element: WhiteboardElement) {
-        let alert = NSAlert()
-        alert.messageText = WhiteboardLocalization.text("whiteboard.text.edit")
-        alert.addButton(withTitle: WhiteboardLocalization.text("whiteboard.action.save"))
-        alert.addButton(withTitle: WhiteboardLocalization.text("whiteboard.action.cancel"))
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        field.stringValue = element.text ?? ""
-        alert.accessoryView = field
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let text = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        session.updateText(
-            id: element.id,
-            text: text,
-            size: WhiteboardSize(
-                width: max(80, Double(text.count) * element.style.fontSize * 0.65),
-                height: element.style.fontSize * 1.5
-            )
-        )
+        activeSnapIndicator = nil
     }
 }
 

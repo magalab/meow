@@ -629,6 +629,13 @@ final class LauncherViewModel: ObservableObject {
         }
     }
 
+    var recentClipboardItems: [SearchItem] {
+        guard settings.clipboardHistoryEnabled else { return [] }
+        return clipboardStore.getEntries()
+            .prefix(maxSearchResults)
+            .map { .clipboard($0) }
+    }
+
     private func refreshResults() {
         clipboardSearchTask?.cancel()
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -640,12 +647,14 @@ final class LauncherViewModel: ObservableObject {
         }
 
         if q.hasPrefix("="),
-           let calculation = calculationResult(for: q)
+           let calculation = calculationResult(for: String(q.dropFirst()))
         {
             isSearchingClipboard = false
             results = [.calculation(calculation)]
             return
         }
+
+        let inlineCalculation = inlineCalculationResult(for: q)
 
         let shouldSearchClipboard = settings.clipboardHistoryEnabled
         isSearchingClipboard = shouldSearchClipboard
@@ -654,7 +663,11 @@ final class LauncherViewModel: ObservableObject {
                 $0.content.searchText.localizedCaseInsensitiveContains(q)
             }
             : []
-        results = rankedSearchResults(query: q, clipboardEntries: immediateClipboard)
+        var ranked = rankedSearchResults(query: q, clipboardEntries: immediateClipboard)
+        if let inlineCalculation {
+            ranked.insert(.calculation(inlineCalculation), at: 0)
+        }
+        results = ranked
 
         guard shouldSearchClipboard else { return }
         clipboardSearchTask = Task { [weak self] in
@@ -663,7 +676,10 @@ final class LauncherViewModel: ObservableObject {
             guard !Task.isCancelled,
                   query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == q
             else { return }
-            let updatedResults = rankedSearchResults(query: q, clipboardEntries: persisted)
+            var updatedResults = rankedSearchResults(query: q, clipboardEntries: persisted)
+            if let inlineCalculation {
+                updatedResults.insert(.calculation(inlineCalculation), at: 0)
+            }
             if updatedResults != results {
                 results = updatedResults
             }
@@ -701,15 +717,20 @@ final class LauncherViewModel: ObservableObject {
         )
     }
 
-    private func calculationResult(for query: String) -> CalculationEntry? {
-        let expression = query.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+    private func calculationResult(for rawExpression: String) -> CalculationEntry? {
+        let expression = rawExpression.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !expression.isEmpty,
               let value = calculator.evaluate(expression)
         else { return nil }
         return CalculationEntry(
-            expression: String(expression),
+            expression: expression,
             result: NSDecimalNumber(decimal: value).stringValue
         )
+    }
+
+    private func inlineCalculationResult(for query: String) -> CalculationEntry? {
+        guard CalculatorEvaluator.isImplicitArithmeticQuery(query) else { return nil }
+        return calculationResult(for: query)
     }
 
     private func latestClipboardImage() -> ImageClipboardContent? {

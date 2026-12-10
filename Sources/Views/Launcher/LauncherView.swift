@@ -1,4 +1,5 @@
 import AppKit
+import MeowClipboard
 import SwiftUI
 import MeowLauncher
 
@@ -48,11 +49,13 @@ struct LauncherView: View {
     @State private var launcherHeightUpdateWorkItem: DispatchWorkItem?
 
     private var groupedResults: [(title: String, items: [SearchItem])] {
+        let calculations = filteredResults.filter {
+            if case .calculation = $0 { return true }
+            return false
+        }
         let commands = filteredResults.filter {
-            switch $0 {
-            case .command, .calculation: return true
-            default: return false
-            }
+            if case .command = $0 { return true }
+            return false
         }
         let apps = filteredResults.filter {
             if case .app = $0 { return true }
@@ -72,10 +75,17 @@ struct LauncherView: View {
         }
 
         var sections: [(title: String, items: [SearchItem])] = []
+        if !calculations.isEmpty {
+            if pinnedClipboard.isEmpty && !commands.isEmpty {
+                sections.append((L10n.launcherSectionCommands, calculations + commands))
+            } else {
+                sections.append(("=", calculations))
+            }
+        }
         if !pinnedClipboard.isEmpty {
             sections.append((L10n.launcherSectionPinnedClipboard, pinnedClipboard))
         }
-        if !commands.isEmpty {
+        if !commands.isEmpty && (calculations.isEmpty || !pinnedClipboard.isEmpty) {
             sections.append((L10n.launcherSectionCommands, commands))
         }
         if !apps.isEmpty {
@@ -97,6 +107,9 @@ struct LauncherView: View {
                 return false
             }
         case .clipboard:
+            if isQueryEmpty {
+                return viewModel.recentClipboardItems
+            }
             return viewModel.results.filter {
                 if case .clipboard = $0 { return true }
                 return false
@@ -119,15 +132,31 @@ struct LauncherView: View {
         viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var shouldShowResults: Bool {
+        !isQueryEmpty || selectedFilter == .clipboard
+    }
+
+    private var selectedClipboardEntry: ClipboardEntry? {
+        guard let item = selectedSearchItem(),
+              case let .clipboard(entry) = item
+        else { return nil }
+        return entry
+    }
+
     private var preferredHeight: CGFloat {
-        guard !isQueryEmpty else { return 44 }
-        let rowHeight: CGFloat = 50
-        let sectionHeaderHeight: CGFloat = 30
-        let outerSpacing: CGFloat = 40
-        let contentHeight = CGFloat(orderedResults.count) * rowHeight
-            + CGFloat(groupedResults.count) * sectionHeaderHeight
-            + outerSpacing
-        return min(540, max(180, contentHeight))
+        guard shouldShowResults else { return 54 }
+        if selectedClipboardEntry != nil || selectedFilter == .clipboard {
+            return 460
+        }
+        // Use discrete height bands so typing stays stable without leaving
+        // excessive empty glass for 1-3 results.
+        let count = orderedResults.count
+        if count <= 2 {
+            return 220
+        } else if count <= 5 {
+            return 340
+        }
+        return 460
     }
 
     private var palette: ThemePalette {
@@ -137,15 +166,10 @@ struct LauncherView: View {
     var body: some View {
         let _ = lang.refreshToken
         ZStack {
-            LinearGradient(
-                colors: palette.launcherGradient,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            MeowGlassSurface(palette: palette, material: .hudWindow, cornerRadius: 14)
+                .ignoresSafeArea()
 
-            VStack(spacing: 8) {
+            VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "pawprint.fill")
                         .font(.system(size: 17, weight: .semibold))
@@ -183,130 +207,142 @@ struct LauncherView: View {
                         }
                     }
                 }
-                .frame(minHeight: 44)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 0)
-                .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(palette.surfaceStroke, lineWidth: 1)
-                )
+                .frame(height: 54)
+                .padding(.horizontal, 14)
 
-                if !isQueryEmpty {
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 8) {
-                                ForEach(Array(groupedResults.enumerated()), id: \.offset) { sectionIndex, section in
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack(spacing: 8) {
-                                        Text(section.title)
-                                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                                            .foregroundStyle(.secondary)
-                                            .textCase(.uppercase)
+                if shouldShowResults {
+                    Divider()
+                        .opacity(0.45)
 
-                                        Spacer(minLength: 8)
+                    HStack(spacing: 10) {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: 6) {
+                                    ForEach(Array(groupedResults.enumerated()), id: \.offset) { sectionIndex, section in
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        HStack(spacing: 8) {
+                                            Text(section.title)
+                                                .font(.system(size: 11, weight: .bold, design: .rounded))
+                                                .foregroundStyle(.secondary)
+                                                .textCase(.uppercase)
 
-                                        if containsClipboardItems(section.items) {
+                                            Spacer(minLength: 8)
+
+                                            if containsClipboardItems(section.items) {
+                                                Button {
+                                                    showClearClipboardConfirmation = true
+                                                } label: {
+                                                    Image(systemName: "trash")
+                                                        .font(.system(size: 11, weight: .bold))
+                                                }
+                                                .buttonStyle(.plain)
+                                                .foregroundStyle(.secondary)
+                                                .help(L10n.clipboardClearAll)
+                                                .accessibilityLabel(L10n.clipboardClearAll)
+                                            }
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.top, sectionIndex == 0 ? 4 : 8)
+
+                                        ForEach(section.items) { item in
                                             Button {
-                                                showClearClipboardConfirmation = true
+                                                selectedID = item.id
+                                                viewModel.activate(item)
                                             } label: {
-                                                Image(systemName: "trash")
-                                                    .font(.system(size: 11, weight: .bold))
+                                                HStack(spacing: 11) {
+                                                    SearchItemIcon(
+                                                        item: item,
+                                                        theme: viewModel.settings.theme,
+                                                        showClipboardImagePreviews: viewModel.settings.clipboardShowImagePreviews
+                                                    )
+
+                                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                                        let isSelected = selectedID == item.id
+                                                        Text(item.primaryText)
+                                                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                                            .foregroundStyle(Color.primary)
+                                                            .lineLimit(1)
+                                                            .truncationMode(.tail)
+                                                            .layoutPriority(1)
+
+                                                        Text(item.secondaryText)
+                                                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                                                            .foregroundStyle(isSelected ? Color.primary.opacity(0.82) : Color.secondary)
+                                                            .lineLimit(1)
+                                                            .truncationMode(.tail)
+                                                    }
+
+                                                    Spacer()
+                                                }
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .background(
+                                                    selectedID == item.id
+                                                        ? palette.selectionBackground
+                                                        : Color.clear,
+                                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                )
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .stroke(
+                                                            selectedID == item.id
+                                                                ? palette.selectionStroke
+                                                                : Color.clear,
+                                                            lineWidth: 0.75
+                                                        )
+                                                )
                                             }
                                             .buttonStyle(.plain)
-                                            .foregroundStyle(.secondary)
-                                            .help(L10n.clipboardClearAll)
-                                            .accessibilityLabel(L10n.clipboardClearAll)
-                                        }
-                                    }
-                                    .padding(.horizontal, 8)
-                                    .padding(.top, sectionIndex == 0 ? 0 : 6)
-
-                                    ForEach(section.items) { item in
-                                        Button {
-                                            selectedID = item.id
-                                            viewModel.activate(item)
-                                        } label: {
-                                            HStack(spacing: 12) {
-                                                SearchItemIcon(
+                                            .id(item.id)
+                                            .modifier(
+                                                ClipboardContextMenu(
                                                     item: item,
-                                                    theme: viewModel.settings.theme,
-                                                    showClipboardImagePreviews: viewModel.settings.clipboardShowImagePreviews
+                                                    onTogglePinned: { viewModel.toggleClipboardPinned(item) },
+                                                    onDelete: { viewModel.deleteClipboardItem(item) }
                                                 )
-
-                                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                                    let isSelected = selectedID == item.id
-                                                    Text(item.primaryText)
-                                                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                                                        .foregroundStyle(Color.primary)
-                                                        .lineLimit(1)
-                                                        .truncationMode(.tail)
-                                                        .layoutPriority(1)
-
-                                                    Text(item.secondaryText)
-                                                        .font(.system(size: 13, weight: .medium, design: .rounded))
-                                                        .foregroundStyle(isSelected ? Color.primary.opacity(0.82) : Color.secondary)
-                                                        .lineLimit(1)
-                                                        .truncationMode(.tail)
-                                                }
-
-                                                Spacer()
-                                            }
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 5)
-                                            .background(
-                                                selectedID == item.id
-                                                    ? palette.selectionBackground
-                                                    : palette.surfaceBackground,
-                                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                            )
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                    .stroke(
-                                                        selectedID == item.id
-                                                            ? palette.selectionStroke
-                                                            : palette.surfaceStroke,
-                                                        lineWidth: 1
-                                                    )
                                             )
                                         }
-                                        .buttonStyle(.plain)
-                                        .id(item.id)
-                                        .modifier(
-                                            ClipboardContextMenu(
-                                                item: item,
-                                                onTogglePinned: { viewModel.toggleClipboardPinned(item) },
-                                                onDelete: { viewModel.deleteClipboardItem(item) }
-                                            )
-                                        )
+                                    }
                                     }
                                 }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                            }
+                            .scrollIndicators(.hidden)
+                            .onChange(of: selectedID) { _, id in
+                                guard let id else { return }
+                                withAnimation(.snappy(duration: 0.12)) {
+                                    proxy.scrollTo(id, anchor: .center)
                                 }
                             }
-                            .padding(2)
-                        }
-                        .scrollIndicators(.hidden)
-                        .onChange(of: selectedID) { _, id in
-                            guard let id else { return }
-                            withAnimation(.snappy(duration: 0.12)) {
-                                proxy.scrollTo(id, anchor: .center)
-                            }
-                        }
-                        .onChange(of: scrollResetToken) { _, _ in
-                            var transaction = Transaction()
-                            transaction.animation = nil
-                            withTransaction(transaction) {
-                                if let firstID = orderedResults.first?.id {
-                                    proxy.scrollTo(firstID, anchor: .top)
+                            .onChange(of: scrollResetToken) { _, _ in
+                                var transaction = Transaction()
+                                transaction.animation = nil
+                                withTransaction(transaction) {
+                                    if let firstID = orderedResults.first?.id {
+                                        proxy.scrollTo(firstID, anchor: .top)
+                                    }
                                 }
                             }
+                        }
+
+                        if let clipboardEntry = selectedClipboardEntry {
+                            LauncherClipboardPreviewPane(
+                                entry: clipboardEntry,
+                                palette: palette
+                            )
+                            .frame(width: 248)
+                            .padding(.top, 8)
+                            .padding(.bottom, 8)
+                            .padding(.trailing, 10)
+                            .transition(.opacity)
                         }
                     }
                 }
             }
             .padding(0)
         }
-        .frame(minWidth: 560, minHeight: preferredHeight)
+        .frame(minWidth: 640, minHeight: preferredHeight)
         .onAppear {
             onLauncherHeightChange?(preferredHeight)
             selectedID = orderedResults.first?.id
@@ -430,6 +466,11 @@ struct LauncherView: View {
         }
         .onChange(of: viewModel.isSearchingClipboard) { _, isSearching in
             if !isSearching {
+                scheduleLauncherHeightUpdate()
+            }
+        }
+        .onChange(of: selectedID) { _, _ in
+            if !viewModel.isSearchingClipboard {
                 scheduleLauncherHeightUpdate()
             }
         }

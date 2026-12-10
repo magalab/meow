@@ -67,11 +67,11 @@ final class AppTextActionCoordinator {
             TranslationPanelView(
                 sourceText: text,
                 axPermissionDenied: axPermissionDenied,
-                sourceImagePath: sourceImagePath
+                sourceImagePath: sourceImagePath,
+                theme: actions.settings().theme
             ) { [weak self] in
                 self?.hideTranslationPanel()
             }
-            .background(Color(nsColor: .windowBackgroundColor))
         )
 
         // A fresh hosting controller resets TranslationPanelView's @State for each request.
@@ -104,6 +104,9 @@ final class AppTextActionCoordinator {
             onAction: { [weak self] action in
                 self?.performTextAction(action, text: normalized)
             },
+            onResize: { [weak self] size in
+                self?.windowCoordinator.resizeTextActions(to: size)
+            },
             onDismiss: { [weak self] in
                 self?.hideTextActionsPanel()
             }
@@ -112,6 +115,7 @@ final class AppTextActionCoordinator {
             contentViewController: NSHostingController(
                 rootView: LocalizedRootView { view }
             ),
+            size: NSSize(width: 440, height: 180),
             onResign: { [weak self] in
                 self?.hideTextActionsPanel()
             }
@@ -141,7 +145,7 @@ final class AppTextActionCoordinator {
         hideTextActionsPanel()
         switch action {
         case .translate:
-            presentTranslationPanel(text: text, axPermissionDenied: false)
+            break
         case .askAI:
             actions.openAIChat(AIChatInitialInput(text: text))
         }
@@ -155,11 +159,11 @@ final class AppTextActionCoordinator {
     }
 
     private func estimatedTranslationPanelSize(for text: String) -> NSSize {
-        let width: CGFloat = 560
+        let width: CGFloat = 520
         let newlineCount = text.split(separator: "\n", omittingEmptySubsequences: false).count
-        let wrappedLines = max(0, text.count / 48)
+        let wrappedLines = max(0, text.count / 44)
         let estimatedLines = max(1, newlineCount + wrappedLines)
-        let estimatedHeight = CGFloat(estimatedLines) * 24 + 250
-        return NSSize(width: width, height: min(max(estimatedHeight, 310), 560))
+        let estimatedHeight = CGFloat(estimatedLines) * 24 + 160
+        return NSSize(width: width, height: min(max(estimatedHeight, 196), 480))
     }
 }

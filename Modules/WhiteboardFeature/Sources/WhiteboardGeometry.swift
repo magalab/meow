@@ -53,7 +53,14 @@ enum WhiteboardGeometry {
             let radiusY = max(0.5, frame.height / 2 + tolerance)
             return abs(localPoint.x - frame.midX) / radiusX
                 + abs(localPoint.y - frame.midY) / radiusY <= 1
-        case .arrow, .line, .freehand:
+        case .arrow, .line:
+            let vertices = WhiteboardLineGeometry.hitTestPolyline(for: element)
+            guard vertices.count >= 2 else { return false }
+            return zip(vertices, vertices.dropFirst()).contains { first, second in
+                distance(from: localPoint, toSegmentFrom: first, to: second)
+                    <= tolerance + CGFloat(element.style.lineWidth) / 2
+            }
+        case .freehand:
             guard element.points.count >= 2 else { return false }
             return zip(element.points, element.points.dropFirst()).contains { first, second in
                 distance(from: localPoint, toSegmentFrom: first.cgPoint, to: second.cgPoint)

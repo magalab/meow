@@ -63,15 +63,38 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     }
 }
 
+private enum PreferenceSidebarGroup: Int, CaseIterable, Identifiable {
+    case core
+    case media
+    case intelligence
+    case utilities
+    case system
+
+    var id: Int { rawValue }
+
+    func sections(includesVoice: Bool) -> [PreferenceSection] {
+        switch self {
+        case .core:
+            return [.general, .clipboard]
+        case .media:
+            return [.screenshot, .recording, .fileHosting]
+        case .intelligence:
+            return includesVoice ? [.ai, .speech] : [.ai]
+        case .utilities:
+            return [.whiteboard, .authenticator, .systemMonitor, .health]
+        case .system:
+            return [.about]
+        }
+    }
+}
+
 private enum GeneralPreferencePage: String, CaseIterable, Identifiable {
     case basics
     case dock
     case appearance
     case shortcuts
 
-    var id: String {
-        rawValue
-    }
+    var id: String { rawValue }
 
     var title: String {
         switch self {
@@ -83,18 +106,16 @@ private enum GeneralPreferencePage: String, CaseIterable, Identifiable {
     }
 }
 
-private enum HistoryPreferencePage: String, CaseIterable, Identifiable {
-    case screenshots
-    case recordings
+private enum RecordingPreferencePage: String, CaseIterable, Identifiable {
+    case recording
+    case keystrokes
 
-    var id: String {
-        rawValue
-    }
+    var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .screenshots: return L10n.prefsSectionScreenshot
-        case .recordings: return L10n.prefsSectionRecording
+        case .recording: return L10n.prefsSectionRecording
+        case .keystrokes: return L10n.prefsSectionKeyboard
         }
     }
 }
@@ -102,6 +123,7 @@ private enum HistoryPreferencePage: String, CaseIterable, Identifiable {
 @MainActor
 final class PreferencesNavigationState: ObservableObject {
     @Published var selectedSection: PreferenceSection = .general
+    @Published var preferKeystrokeTab = false
 }
 
 struct RecordingHistoryContext {
@@ -114,23 +136,22 @@ struct PreferencesView: View {
     @ObservedObject var viewModel: LauncherViewModel
     @ObservedObject var clipboardStore: ClipboardStore
     @ObservedObject var navigation: PreferencesNavigationState
-    @ObservedObject var aiChatHistoryStore: AIChatHistoryStore
-    @ObservedObject var keystrokeVisualizerService: KeystrokeVisualizerService
-    @ObservedObject var authenticatorService: AuthenticatorService
-    @ObservedObject var healthReminderService: HealthReminderService
-    @ObservedObject var keepAwakeService: KeepAwakeService
+    let getAIChatHistoryStore: @MainActor () -> AIChatHistoryStore
+    let getKeystrokeVisualizerService: @MainActor () -> KeystrokeVisualizerService
+    let getAuthenticatorService: @MainActor () -> AuthenticatorService
+    let getHealthReminderService: @MainActor () -> HealthReminderService
+    let getKeepAwakeService: @MainActor () -> KeepAwakeService
     #if MEOW_VOICE
-    @ObservedObject var speechModelStore: SpeechModelStore
-    @ObservedObject var speechHistoryStore: SpeechHistoryStore
-    @ObservedObject var speechRecognitionService: SpeechRecognitionService
+    let getSpeechModelStore: @MainActor () -> SpeechModelStore
+    let getSpeechHistoryStore: @MainActor () -> SpeechHistoryStore
+    let getSpeechRecognitionService: @MainActor () -> SpeechRecognitionService
     #endif
-    @ObservedObject var fileUploadService: FileUploadService
-    let makeCaptureHistoryView: (AppTheme) -> CaptureHistoryView
-    let recordingHistoryContext: RecordingHistoryContext
+    let getFileUploadService: @MainActor () -> FileUploadService
+    let onOpenMediaHistory: (MediaHistoryTab) -> Void
     @ObservedObject private var lang = LanguageManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedGeneralPage = GeneralPreferencePage.basics
-    @State private var selectedHistoryPage = HistoryPreferencePage.screenshots
+    @State private var selectedRecordingPage = RecordingPreferencePage.recording
 
     private var palette: ThemePalette {
         MeowTheme.palette(theme: viewModel.settings.theme, scheme: colorScheme)
@@ -138,245 +159,28 @@ struct PreferencesView: View {
 
     var body: some View {
         let _ = lang.refreshToken
-        ZStack {
-            LinearGradient(
-                colors: palette.preferencesGradient,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 204)
 
-            VStack(spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(availableSections) { section in
-                            Button {
-                                withAnimation(.snappy(duration: 0.22)) {
-                                    navigation.selectedSection = section
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: section.icon)
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(navigation.selectedSection == section ? palette.preferencesAccent : Color.secondary)
-                                    Text(section.localizedTitle)
-                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                }
-                                .foregroundStyle(navigation.selectedSection == section ? Color.primary : Color.secondary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 8)
-                                .background(
-                                    navigation.selectedSection == section
-                                        ? palette.preferencesPanelBackground
-                                        : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .stroke(navigation.selectedSection == section ? palette.preferencesPanelStroke : Color.clear, lineWidth: 1)
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color.white.opacity(colorScheme == .dark ? 0.02 : 0.42))
+            Divider()
 
-                Divider()
-
-                ScrollView {
-                    VStack(spacing: 10) {
-                        if navigation.selectedSection == .general {
-                            generalPreferencesSection
-                        }
-
-                        if navigation.selectedSection == .clipboard {
-                            ClipboardPreferencesView(
-                                settings: Binding(
-                                    get: { viewModel.settings },
-                                    set: { viewModel.settings = $0 }
-                                ),
-                                store: clipboardStore,
-                                theme: viewModel.settings.theme
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .whiteboard {
-                            WhiteboardPreferencesView(
-                                theme: viewModel.settings.theme,
-                                hotkeyRegistrationError: viewModel.whiteboardHotkeyRegistrationError,
-                                settings: Binding(
-                                    get: { viewModel.settings.whiteboard },
-                                    set: { viewModel.settings.whiteboard = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .authenticator {
-                            AuthenticatorPreferencesView(
-                                theme: viewModel.settings.theme,
-                                service: authenticatorService,
-                                enabled: animatedBinding(for: \.authenticatorEnabled),
-                                iCloudSyncEnabled: Binding(
-                                    get: { viewModel.settings.authenticatorICloudSyncEnabled },
-                                    set: { viewModel.settings.authenticatorICloudSyncEnabled = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .systemMonitor {
-                            SystemMonitorPreferencesView(
-                                theme: viewModel.settings.theme,
-                                settings: Binding(
-                                    get: { viewModel.settings.systemMonitor },
-                                    set: { viewModel.settings.systemMonitor = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .screenshot {
-                            ScreenshotPreferencesView(
-                                theme: viewModel.settings.theme,
-                                settings: Binding(
-                                    get: { viewModel.settings.screenshot },
-                                    set: { viewModel.settings.screenshot = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .recording {
-                            RecordingPreferencesView(
-                                theme: viewModel.settings.theme,
-                                settings: Binding(
-                                    get: { viewModel.settings.recording },
-                                    set: { viewModel.settings.recording = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .history {
-                            historyPreferencesSection
-                                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        #if MEOW_VOICE
-                        if navigation.selectedSection == .speech {
-                            PreferenceSpeechSection(
-                                theme: viewModel.settings.theme,
-                                settings: Binding(
-                                    get: { viewModel.settings.speech },
-                                    set: { viewModel.settings.speech = $0 }
-                                ),
-                                modelStore: speechModelStore,
-                                historyStore: speechHistoryStore,
-                                recognitionService: speechRecognitionService
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-                        #endif
-
-                        if navigation.selectedSection == .health {
-                            PreferenceHealthReminderSection(
-                                theme: viewModel.settings.theme,
-                                service: healthReminderService,
-                                settings: Binding(
-                                    get: { viewModel.settings.healthReminder },
-                                    set: { viewModel.settings.healthReminder = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .fileHosting {
-                            FileHostingPreferencesView(
-                                settings: Binding(
-                                    get: { viewModel.settings.fileHosting },
-                                    set: { viewModel.settings.fileHosting = $0 }
-                                ),
-                                service: fileUploadService,
-                                theme: viewModel.settings.theme
-                            )
-                        }
-
-                        if navigation.selectedSection == .keyboard {
-                            PreferenceKeystrokeVisualizerSection(
-                                theme: viewModel.settings.theme,
-                                visualizerService: keystrokeVisualizerService,
-                                enabled: animatedBinding(for: \.keystrokeVisualizerEnabled),
-                                showModifierOnly: animatedBinding(for: \.keystrokeVisualizerShowModifierOnly),
-                                style: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerStyle },
-                                    set: { viewModel.settings.keystrokeVisualizerStyle = $0 }
-                                ),
-                                overlayPosition: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerOverlayPosition },
-                                    set: { viewModel.settings.keystrokeVisualizerOverlayPosition = $0 }
-                                ),
-                                displayDuration: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerDisplayDuration },
-                                    set: { viewModel.settings.keystrokeVisualizerDisplayDuration = $0 }
-                                ),
-                                customDisplayDuration: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerCustomDisplayDuration },
-                                    set: { viewModel.settings.keystrokeVisualizerCustomDisplayDuration = $0 }
-                                ),
-                                opacity: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerOpacity },
-                                    set: { viewModel.settings.keystrokeVisualizerOpacity = $0 }
-                                ),
-                                historyCount: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerHistoryCount },
-                                    set: { viewModel.settings.keystrokeVisualizerHistoryCount = $0 }
-                                ),
-                                displayMode: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerDisplayMode },
-                                    set: { viewModel.settings.keystrokeVisualizerDisplayMode = $0 }
-                                ),
-                                overlayPoint: Binding(
-                                    get: { viewModel.settings.keystrokeVisualizerOverlayPoint },
-                                    set: { viewModel.settings.keystrokeVisualizerOverlayPoint = $0 }
-                                )
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .ai {
-                            PreferenceAISettingsSection(
-                                theme: viewModel.settings.theme,
-                                settings: Binding(
-                                    get: { viewModel.settings.ai },
-                                    set: { viewModel.settings.ai = $0 }
-                                ),
-                                historyStore: aiChatHistoryStore
-                            )
-                            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-
-                        if navigation.selectedSection == .about {
-                            PreferenceAboutSectionView(theme: viewModel.settings.theme)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 20)
-                                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-                        }
-                    }
-                    .padding(16)
-                    .animation(.snappy(duration: 0.28), value: navigation.selectedSection)
-                }
-                .background(Color.white.opacity(colorScheme == .dark ? 0.01 : 0.16))
-            }
-            .background(Color(nsColor: .windowBackgroundColor).opacity(colorScheme == .dark ? 0.76 : 0.84))
+            detailPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 840, height: 560)
+        .frame(minWidth: 800, minHeight: 520)
+        .onAppear {
+            if navigation.preferKeystrokeTab {
+                selectedRecordingPage = .keystrokes
+                navigation.preferKeystrokeTab = false
+            }
+        }
+        .onChange(of: navigation.preferKeystrokeTab) { _, shouldSwitch in
+            if shouldSwitch {
+                selectedRecordingPage = .keystrokes
+                navigation.preferKeystrokeTab = false
+            }
+        }
         .alert(
             L10n.prefsSettingsSaveErrorTitle,
             isPresented: Binding(
@@ -396,14 +200,341 @@ struct PreferencesView: View {
         }
     }
 
-    private var availableSections: [PreferenceSection] {
-        BuildEdition.includesVoiceFeatures
-            ? PreferenceSection.allCases
-            : PreferenceSection.allCases.filter { $0 != .speech }
+    private var sidebar: some View {
+        ZStack {
+            NativeVisualEffectView(
+                material: .sidebar,
+                blendingMode: .behindWindow,
+                state: .followsWindowActiveState
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(PreferenceSidebarGroup.allCases) { group in
+                            let sections = group.sections(includesVoice: BuildEdition.includesVoiceFeatures)
+                            if !sections.isEmpty {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(sections) { section in
+                                        sidebarRow(for: section)
+                                    }
+                                }
+
+                                if group != .system {
+                                    Divider()
+                                        .padding(.horizontal, 8)
+                                        .opacity(0.5)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, 10)
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 12)
+                }
+                .mask(
+                    VStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [.clear, .black],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 12)
+                        Color.black
+                    }
+                )
+
+                Divider()
+                    .opacity(0.6)
+
+                Button {
+                    onOpenMediaHistory(.screenshots)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(palette.preferencesAccent)
+                            .frame(width: 18)
+                        Text(L10n.prefsSectionHistory)
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        Image(systemName: "arrow.up.forward.square")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func sidebarRow(for section: PreferenceSection) -> some View {
+        let isSelected = navigation.selectedSection == section
+        return Button {
+            withAnimation(.snappy(duration: 0.18)) {
+                navigation.selectedSection = section
+            }
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: section.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isSelected ? palette.preferencesAccent : Color.secondary)
+                    .frame(width: 18)
+                Text(section.localizedTitle)
+                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.82))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                isSelected
+                    ? palette.preferencesPanelBackground
+                    : Color.clear,
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(isSelected ? palette.preferencesPanelStroke : Color.clear, lineWidth: 0.75)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var detailPane: some View {
+        ZStack {
+            NativeVisualEffectView(
+                material: .underWindowBackground,
+                blendingMode: .behindWindow,
+                state: .followsWindowActiveState
+            )
+            .ignoresSafeArea()
+
+            LinearGradient(
+                colors: palette.glassTintGradient,
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: navigation.selectedSection.icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(palette.preferencesAccent)
+                    Text(navigation.selectedSection.localizedTitle)
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+
+                Divider()
+                    .opacity(0.6)
+
+                ScrollView {
+                    VStack(spacing: 12) {
+                        activeSectionView
+                    }
+                    .padding(18)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var activeSectionView: some View {
+        switch navigation.selectedSection {
+        case .general:
+            generalPreferencesSection
+        case .clipboard:
+            ClipboardPreferencesView(
+                settings: Binding(
+                    get: { viewModel.settings },
+                    set: { viewModel.settings = $0 }
+                ),
+                store: clipboardStore,
+                theme: viewModel.settings.theme
+            )
+        case .whiteboard:
+            WhiteboardPreferencesView(
+                theme: viewModel.settings.theme,
+                hotkeyRegistrationError: viewModel.whiteboardHotkeyRegistrationError,
+                settings: Binding(
+                    get: { viewModel.settings.whiteboard },
+                    set: { viewModel.settings.whiteboard = $0 }
+                )
+            )
+        case .authenticator:
+            AuthenticatorPreferencesView(
+                theme: viewModel.settings.theme,
+                service: getAuthenticatorService(),
+                enabled: animatedBinding(for: \.authenticatorEnabled),
+                iCloudSyncEnabled: Binding(
+                    get: { viewModel.settings.authenticatorICloudSyncEnabled },
+                    set: { viewModel.settings.authenticatorICloudSyncEnabled = $0 }
+                )
+            )
+        case .systemMonitor:
+            SystemMonitorPreferencesView(
+                theme: viewModel.settings.theme,
+                settings: Binding(
+                    get: { viewModel.settings.systemMonitor },
+                    set: { viewModel.settings.systemMonitor = $0 }
+                )
+            )
+        case .screenshot:
+            VStack(spacing: 12) {
+                ScreenshotPreferencesView(
+                    theme: viewModel.settings.theme,
+                    settings: Binding(
+                        get: { viewModel.settings.screenshot },
+                        set: { viewModel.settings.screenshot = $0 }
+                    )
+                )
+                openHistoryFooterButton(tab: .screenshots)
+            }
+        case .recording, .keyboard:
+            recordingPreferencesSection
+        case .history:
+            openHistoryFooterButton(tab: .screenshots)
+        case .speech:
+            #if MEOW_VOICE
+            PreferenceSpeechSection(
+                theme: viewModel.settings.theme,
+                settings: Binding(
+                    get: { viewModel.settings.speech },
+                    set: { viewModel.settings.speech = $0 }
+                ),
+                modelStore: getSpeechModelStore(),
+                historyStore: getSpeechHistoryStore(),
+                recognitionService: getSpeechRecognitionService()
+            )
+            #else
+            EmptyView()
+            #endif
+        case .health:
+            PreferenceHealthReminderSection(
+                theme: viewModel.settings.theme,
+                service: getHealthReminderService(),
+                settings: Binding(
+                    get: { viewModel.settings.healthReminder },
+                    set: { viewModel.settings.healthReminder = $0 }
+                )
+            )
+        case .fileHosting:
+            FileHostingPreferencesView(
+                settings: Binding(
+                    get: { viewModel.settings.fileHosting },
+                    set: { viewModel.settings.fileHosting = $0 }
+                ),
+                service: getFileUploadService(),
+                theme: viewModel.settings.theme
+            )
+        case .ai:
+            PreferenceAISettingsSection(
+                theme: viewModel.settings.theme,
+                settings: Binding(
+                    get: { viewModel.settings.ai },
+                    set: { viewModel.settings.ai = $0 }
+                ),
+                historyStore: getAIChatHistoryStore()
+            )
+        case .about:
+            PreferenceAboutSectionView(theme: viewModel.settings.theme)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+        }
+    }
+
+    private func openHistoryFooterButton(tab: MediaHistoryTab) -> some View {
+        HStack {
+            Spacer()
+            Button {
+                onOpenMediaHistory(tab)
+            } label: {
+                Label(L10n.prefsSectionHistory, systemImage: "clock.arrow.circlepath")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+    }
+
+    private var recordingPreferencesSection: some View {
+        VStack(spacing: 12) {
+            Picker("", selection: $selectedRecordingPage) {
+                ForEach(RecordingPreferencePage.allCases) { page in
+                    Text(page.title).tag(page)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            switch selectedRecordingPage {
+            case .recording:
+                RecordingPreferencesView(
+                    theme: viewModel.settings.theme,
+                    settings: Binding(
+                        get: { viewModel.settings.recording },
+                        set: { viewModel.settings.recording = $0 }
+                    )
+                )
+                openHistoryFooterButton(tab: .recordings)
+            case .keystrokes:
+                PreferenceKeystrokeVisualizerSection(
+                    theme: viewModel.settings.theme,
+                    visualizerService: getKeystrokeVisualizerService(),
+                    enabled: animatedBinding(for: \.keystrokeVisualizerEnabled),
+                    showModifierOnly: animatedBinding(for: \.keystrokeVisualizerShowModifierOnly),
+                    style: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerStyle },
+                        set: { viewModel.settings.keystrokeVisualizerStyle = $0 }
+                    ),
+                    overlayPosition: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerOverlayPosition },
+                        set: { viewModel.settings.keystrokeVisualizerOverlayPosition = $0 }
+                    ),
+                    displayDuration: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerDisplayDuration },
+                        set: { viewModel.settings.keystrokeVisualizerDisplayDuration = $0 }
+                    ),
+                    customDisplayDuration: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerCustomDisplayDuration },
+                        set: { viewModel.settings.keystrokeVisualizerCustomDisplayDuration = $0 }
+                    ),
+                    opacity: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerOpacity },
+                        set: { viewModel.settings.keystrokeVisualizerOpacity = $0 }
+                    ),
+                    historyCount: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerHistoryCount },
+                        set: { viewModel.settings.keystrokeVisualizerHistoryCount = $0 }
+                    ),
+                    displayMode: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerDisplayMode },
+                        set: { viewModel.settings.keystrokeVisualizerDisplayMode = $0 }
+                    ),
+                    overlayPoint: Binding(
+                        get: { viewModel.settings.keystrokeVisualizerOverlayPoint },
+                        set: { viewModel.settings.keystrokeVisualizerOverlayPoint = $0 }
+                    )
+                )
+            }
+        }
+        .animation(.snappy(duration: 0.2), value: selectedRecordingPage)
     }
 
     private var generalPreferencesSection: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             Picker("", selection: $selectedGeneralPage) {
                 ForEach(GeneralPreferencePage.allCases) { page in
                     Text(page.title).tag(page)
@@ -422,8 +553,7 @@ struct PreferencesView: View {
                 generalShortcutsPage
             }
         }
-        .animation(.snappy(duration: 0.22), value: selectedGeneralPage)
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .animation(.snappy(duration: 0.2), value: selectedGeneralPage)
     }
 
     private var generalBasicsPage: some View {
@@ -456,10 +586,9 @@ struct PreferencesView: View {
                     get: { viewModel.settings.keepAwake },
                     set: { viewModel.settings.keepAwake = $0 }
                 ),
-                service: keepAwakeService
+                service: getKeepAwakeService()
             )
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
     }
 
     private func preferenceGroupTitle(_ title: String) -> some View {
@@ -509,7 +638,6 @@ struct PreferencesView: View {
                 )
             )
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
     }
 
     private var generalAppearancePage: some View {
@@ -521,7 +649,6 @@ struct PreferencesView: View {
                 )
             )
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
     }
 
     private var generalShortcutsPage: some View {
@@ -577,43 +704,7 @@ struct PreferencesView: View {
             ) { keyCode, modifiers in
                 viewModel.updateTextActionsHotkey(keyCode: keyCode, modifiers: modifiers)
             }
-
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
-    }
-
-    private var historyPreferencesSection: some View {
-        VStack(spacing: 10) {
-            Picker("", selection: $selectedHistoryPage) {
-                ForEach(HistoryPreferencePage.allCases) { page in
-                    Text(page.title).tag(page)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            switch selectedHistoryPage {
-            case .screenshots:
-                makeCaptureHistoryView(viewModel.settings.theme)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(palette.preferencesPanelStroke, lineWidth: 1)
-                    )
-            case .recordings:
-                RecordingHistoryView(
-                    store: recordingHistoryContext.store,
-                    theme: viewModel.settings.theme,
-                    onDelete: recordingHistoryContext.onDelete,
-                    onTrim: recordingHistoryContext.onTrim
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(palette.preferencesPanelStroke, lineWidth: 1)
-                )
-            }
-        }
-        .animation(.snappy(duration: 0.22), value: selectedHistoryPage)
     }
 
     private func animatedBinding(for keyPath: WritableKeyPath<AppSettings, Bool>) -> Binding<Bool> {

@@ -68,6 +68,7 @@ final class AppLauncherCoordinator {
     }
 
     func show() {
+        clipboardStore.restoreMemoryWindowIfNeeded()
         viewModel.updateKeepAwakeState(
             keepAwakeService.state,
             remainingMinutes: keepAwakeService.remainingMinutes

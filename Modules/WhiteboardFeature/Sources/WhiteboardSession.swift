@@ -213,6 +213,61 @@ final class WhiteboardSession: ObservableObject {
         }
     }
 
+    func updateShapeLabel(id: UUID, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        mutateElements { elements in
+            guard let index = elements.firstIndex(where: { $0.id == id }) else { return }
+            elements[index].text = trimmed.isEmpty ? nil : text
+            elements[index].updatedAt = Date()
+        }
+    }
+
+    func bringSelectedToFront() {
+        guard !selectedElementIDs.isEmpty else { return }
+        mutateElements { elements in
+            let remaining = elements.filter { !selectedElementIDs.contains($0.id) }
+            let selected = elements.filter { selectedElementIDs.contains($0.id) }
+            elements = remaining + selected
+        }
+    }
+
+    func sendSelectedToBack() {
+        guard !selectedElementIDs.isEmpty else { return }
+        mutateElements { elements in
+            let selected = elements.filter { selectedElementIDs.contains($0.id) }
+            let remaining = elements.filter { !selectedElementIDs.contains($0.id) }
+            elements = selected + remaining
+        }
+    }
+
+    func bringSelectedForward() {
+        guard !selectedElementIDs.isEmpty else { return }
+        mutateElements { elements in
+            guard elements.count >= 2 else { return }
+            for index in stride(from: elements.count - 2, through: 0, by: -1) {
+                if selectedElementIDs.contains(elements[index].id),
+                   !selectedElementIDs.contains(elements[index + 1].id)
+                {
+                    elements.swapAt(index, index + 1)
+                }
+            }
+        }
+    }
+
+    func sendSelectedBackward() {
+        guard !selectedElementIDs.isEmpty else { return }
+        mutateElements { elements in
+            guard elements.count >= 2 else { return }
+            for index in 1..<elements.count {
+                if selectedElementIDs.contains(elements[index].id),
+                   !selectedElementIDs.contains(elements[index - 1].id)
+                {
+                    elements.swapAt(index, index - 1)
+                }
+            }
+        }
+    }
+
     func clearSelection() {
         selectedElementIDs.removeAll()
     }
@@ -297,7 +352,7 @@ final class WhiteboardSession: ObservableObject {
         }
     }
 
-    private func mutateElements(_ mutation: (inout [WhiteboardElement]) -> Void) {
+    func mutateElements(_ mutation: (inout [WhiteboardElement]) -> Void) {
         lastStyleMutationAt = nil
         let previous = historySnapshot()
         mutation(&document.elements)
