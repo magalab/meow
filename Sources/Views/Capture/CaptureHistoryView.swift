@@ -43,7 +43,7 @@ struct CaptureHistoryView: View {
     }
 
     private let columns = [
-        GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 12),
+        GridItem(.adaptive(minimum: 250, maximum: 340), spacing: 14),
     ]
 
     var body: some View {
@@ -169,7 +169,7 @@ struct CaptureHistoryView: View {
                 Spacer()
             }
 
-            HStack(spacing: 7) {
+            HStack(spacing: 5) {
                 iconButton("pencil.and.outline", help: L10n.actionMenuEditImage) {
                     onEdit(artifact)
                 }
@@ -204,20 +204,22 @@ struct CaptureHistoryView: View {
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 28, height: 24)
+                        .frame(width: 22, height: 20)
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .help(L10n.actionMenuMore)
-                Spacer()
+                Spacer(minLength: 4)
                 iconButton("trash", help: L10n.actionMenuDelete, role: .destructive) {
                     onDelete(artifact)
                 }
             }
         }
         .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(palette.surfaceStroke, lineWidth: 1)
@@ -327,8 +329,8 @@ struct CaptureHistoryView: View {
     ) -> some View {
         Button(role: role, action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 28, height: 24)
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 20, height: 20)
         }
         .buttonStyle(.bordered)
         .controlSize(.small)

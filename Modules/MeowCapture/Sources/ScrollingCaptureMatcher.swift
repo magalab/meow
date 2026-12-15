@@ -5,61 +5,38 @@ import Foundation
 public struct ScrollingCaptureMatch: Equatable, Sendable {
     public let verticalOffset: Int
     public let confidence: Double
+    public let leftMargin: Int
     public let rightMargin: Int
+    public let seamYInCurrent: Int
+    public let frozenFooterHeight: Int
+
+    public init(
+        verticalOffset: Int,
+        confidence: Double,
+        leftMargin: Int = 0,
+        rightMargin: Int,
+        seamYInCurrent: Int = 0,
+        frozenFooterHeight: Int = 0
+    ) {
+        self.verticalOffset = verticalOffset
+        self.confidence = confidence
+        self.leftMargin = leftMargin
+        self.rightMargin = rightMargin
+        self.seamYInCurrent = seamYInCurrent
+        self.frozenFooterHeight = frozenFooterHeight
+    }
 }
 
 public enum ScrollingCaptureMatcher {
-    private struct PixelBuffer {
-        let width: Int
-        let height: Int
-        let bytes: [UInt8]
-
-        init?(_ image: CGImage) {
-            let width = image.width
-            let height = image.height
-            guard width > 0, height > 0 else { return nil }
-
-            var bytes = [UInt8](repeating: 0, count: width * height * 4)
-            let rendered = bytes.withUnsafeMutableBytes { storage -> Bool in
-                guard let baseAddress = storage.baseAddress,
-                      let context = CGContext(
-                          data: baseAddress,
-                          width: width,
-                          height: height,
-                          bitsPerComponent: 8,
-                          bytesPerRow: width * 4,
-                          space: CGColorSpaceCreateDeviceRGB(),
-                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                      )
-                else { return false }
-                context.interpolationQuality = .none
-                context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-                return true
-            }
-            guard rendered else { return nil }
-            self.width = width
-            self.height = height
-            self.bytes = bytes
-        }
-
-        func difference(at firstIndex: Int, versus other: PixelBuffer, at secondIndex: Int) -> Int {
-            abs(Int(bytes[firstIndex]) - Int(other.bytes[secondIndex]))
-                + abs(Int(bytes[firstIndex + 1]) - Int(other.bytes[secondIndex + 1]))
-                + abs(Int(bytes[firstIndex + 2]) - Int(other.bytes[secondIndex + 2]))
-        }
-
-        func luminance(x: Int, y: Int) -> Int {
-            let index = (y * width + x) * 4
-            return (Int(bytes[index]) * 54
-                + Int(bytes[index + 1]) * 183
-                + Int(bytes[index + 2]) * 19) >> 8
-        }
-    }
+    private static let maximumAcceptedError = 0.085
+    private static let maximumSeamBandError = 0.055
 
     public static func match(
         previous: CGImage,
         current: CGImage,
-        frozenHeaderHeight: Int = 0
+        frozenHeaderHeight: Int = 0,
+        frozenFooterHeight: Int = 0,
+        horizontalMargins: ScrollingCaptureHorizontalMargins? = nil
     ) -> ScrollingCaptureMatch? {
         guard previous.width == current.width,
               previous.height == current.height,
@@ -69,56 +46,83 @@ public enum ScrollingCaptureMatcher {
               let currentPixels = PixelBuffer(current)
         else { return nil }
 
-        let rightMargin = detectRightMargin(previousPixels, currentPixels)
         let cropTop = min(max(0, frozenHeaderHeight), previous.height / 3)
-        let cropWidth = previous.width - rightMargin
-        let cropHeight = previous.height - cropTop
+        let cropBottom = min(max(0, frozenFooterHeight), previous.height / 3)
+        let margins = horizontalMargins ?? detectHorizontalMargins(
+            previousPixels,
+            currentPixels,
+            cropTop: cropTop,
+            cropBottom: cropBottom
+        )
+        let cropLeft = margins.matchLeft
+        let rightMargin = margins.matchRight
+        let cropWidth = previous.width - cropLeft - rightMargin
+        let cropHeight = previous.height - cropTop - cropBottom
         guard cropWidth >= 32, cropHeight >= 32,
-              hasEnoughVisualDetail(previousPixels, cropTop: cropTop, cropWidth: cropWidth)
+              hasEnoughVisualDetail(
+                  previousPixels,
+                  cropTop: cropTop,
+                  cropBottom: cropBottom,
+                  cropLeft: cropLeft,
+                  cropWidth: cropWidth
+              )
         else { return nil }
 
+        let maximumOffset = max(1, Int(Double(cropHeight) * 0.82))
+        var candidates: [Int] = []
+
+        // 1. Vision coarse translation estimate (fast on Retina frames)
         let previousForVision: CGImage
         let currentForVision: CGImage
-        if cropTop > 0 || rightMargin > 0 {
-            let cropRect = CGRect(x: 0, y: cropTop, width: cropWidth, height: cropHeight)
-            guard let previousCrop = previous.cropping(to: cropRect),
-                  let currentCrop = current.cropping(to: cropRect)
-            else { return nil }
-            previousForVision = previousCrop
-            currentForVision = currentCrop
+        if cropTop > 0 || cropBottom > 0 || cropLeft > 0 || rightMargin > 0 {
+            let cropRect = CGRect(x: cropLeft, y: cropTop, width: cropWidth, height: cropHeight)
+            if let previousCrop = previous.cropping(to: cropRect),
+               let currentCrop = current.cropping(to: cropRect)
+            {
+                previousForVision = previousCrop
+                currentForVision = currentCrop
+            } else {
+                previousForVision = previous
+                currentForVision = current
+            }
         } else {
             previousForVision = previous
             currentForVision = current
         }
 
-        let maximumOffset = max(1, Int(Double(previous.height) * 0.82))
         let request = VNTranslationalImageRegistrationRequest(targetedCGImage: previousForVision)
         let handler = VNImageRequestHandler(cgImage: currentForVision)
         if (try? handler.perform([request])) != nil,
            let observation = request.results?.first as? VNImageTranslationAlignmentObservation
         {
             let coarseOffset = Int(abs(observation.alignmentTransform.ty).rounded())
-            if coarseOffset <= maximumOffset {
-                let searchCenter = max(1, coarseOffset)
-                let lowerBound = max(1, searchCenter - 10)
-                let upperBound = min(maximumOffset, searchCenter + 10)
-                if let match = bestMatch(
-                    previousPixels,
-                    currentPixels,
-                    offsets: lowerBound...upperBound,
-                    cropTop: cropTop,
-                    rightMargin: rightMargin
-                ) {
-                    return match
-                }
+            if coarseOffset >= 1, coarseOffset <= maximumOffset {
+                candidates.append(coarseOffset)
             }
         }
 
-        return fallbackMatch(
+        // 2. Full-range 1D row-signature scan (step = 1, never misses narrow text valleys)
+        let projectionCandidates = topProjectionCandidates(
             previousPixels,
             currentPixels,
             maximumOffset: maximumOffset,
             cropTop: cropTop,
+            cropBottom: cropBottom,
+            cropLeft: cropLeft,
+            rightMargin: rightMargin
+        )
+        for offset in projectionCandidates where !candidates.contains(offset) {
+            candidates.append(offset)
+        }
+
+        return refineAndSelectBestMatch(
+            previousPixels,
+            currentPixels,
+            seedOffsets: candidates,
+            maximumOffset: maximumOffset,
+            cropTop: cropTop,
+            cropBottom: cropBottom,
+            cropLeft: cropLeft,
             rightMargin: rightMargin
         )
     }
@@ -126,7 +130,9 @@ public enum ScrollingCaptureMatcher {
     static func matchUsingPixelFallback(
         previous: CGImage,
         current: CGImage,
-        frozenHeaderHeight: Int = 0
+        frozenHeaderHeight: Int = 0,
+        frozenFooterHeight: Int = 0,
+        horizontalMargins: ScrollingCaptureHorizontalMargins? = nil
     ) -> ScrollingCaptureMatch? {
         guard previous.width == current.width,
               previous.height == current.height,
@@ -136,19 +142,47 @@ public enum ScrollingCaptureMatcher {
               let currentPixels = PixelBuffer(current)
         else { return nil }
 
-        let rightMargin = detectRightMargin(previousPixels, currentPixels)
         let cropTop = min(max(0, frozenHeaderHeight), previous.height / 3)
-        let cropWidth = previous.width - rightMargin
-        guard cropWidth >= 32,
-              previous.height - cropTop >= 32,
-              hasEnoughVisualDetail(previousPixels, cropTop: cropTop, cropWidth: cropWidth)
-        else { return nil }
-
-        return fallbackMatch(
+        let cropBottom = min(max(0, frozenFooterHeight), previous.height / 3)
+        let margins = horizontalMargins ?? detectHorizontalMargins(
             previousPixels,
             currentPixels,
-            maximumOffset: max(1, Int(Double(previous.height) * 0.82)),
             cropTop: cropTop,
+            cropBottom: cropBottom
+        )
+        let cropLeft = margins.matchLeft
+        let rightMargin = margins.matchRight
+        let cropWidth = previous.width - cropLeft - rightMargin
+        let cropHeight = previous.height - cropTop - cropBottom
+        guard cropWidth >= 32,
+              cropHeight >= 32,
+              hasEnoughVisualDetail(
+                  previousPixels,
+                  cropTop: cropTop,
+                  cropBottom: cropBottom,
+                  cropLeft: cropLeft,
+                  cropWidth: cropWidth
+              )
+        else { return nil }
+
+        let maximumOffset = max(1, Int(Double(cropHeight) * 0.82))
+        let seeds = topProjectionCandidates(
+            previousPixels,
+            currentPixels,
+            maximumOffset: maximumOffset,
+            cropTop: cropTop,
+            cropBottom: cropBottom,
+            cropLeft: cropLeft,
+            rightMargin: rightMargin
+        )
+        return refineAndSelectBestMatch(
+            previousPixels,
+            currentPixels,
+            seedOffsets: seeds,
+            maximumOffset: maximumOffset,
+            cropTop: cropTop,
+            cropBottom: cropBottom,
+            cropLeft: cropLeft,
             rightMargin: rightMargin
         )
     }
@@ -180,194 +214,220 @@ public enum ScrollingCaptureMatcher {
         return normalized < 0.0025
     }
 
-    public static func frozenHeaderHeight(previous: CGImage, current: CGImage) -> Int {
-        guard previous.width == current.width,
-              previous.height == current.height,
-              let previousPixels = PixelBuffer(previous),
-              let currentPixels = PixelBuffer(current)
-        else { return 0 }
+    // MARK: - 1D Projection & 2D Edge-Weighted Refinement
 
-        let maximumHeight = previous.height * 2 / 5
-        let xStep = max(2, previous.width / 160)
-        var stableRows = 0
-        for y in 0..<maximumHeight {
-            var rowDifference = 0
-            var samples = 0
-            for x in stride(from: 4, to: max(5, previous.width - 20), by: xStep) {
-                let index = (y * previous.width + x) * 4
-                rowDifference += previousPixels.difference(
-                    at: index,
-                    versus: currentPixels,
-                    at: index
-                )
-                samples += 1
-            }
-            let normalized = samples > 0
-                ? Double(rowDifference) / Double(samples * 3 * 255)
-                : 1
-            if normalized > 0.025 {
-                break
-            }
-            stableRows += 1
-        }
-        return stableRows >= 10 ? stableRows : 0
-    }
-
-    private static func detectRightMargin(_ previous: PixelBuffer, _ current: PixelBuffer) -> Int {
-        let maximumWidth = min(24, previous.width / 10)
-        guard maximumWidth >= 3 else { return 0 }
-        let yStart = previous.height / 5
-        let yEnd = previous.height * 4 / 5
-        let yStep = max(2, (yEnd - yStart) / 48)
-        var stableColumns = 0
-
-        for distance in 0..<maximumWidth {
-            let x = previous.width - 1 - distance
-            var totalDifference = 0
-            var samples = 0
-            for y in stride(from: yStart, to: yEnd, by: yStep) {
-                let index = (y * previous.width + x) * 4
-                totalDifference += previous.difference(at: index, versus: current, at: index)
-                samples += 1
-            }
-            let normalized = samples > 0
-                ? Double(totalDifference) / Double(samples * 3 * 255)
-                : 1
-            if normalized < 0.035 {
-                stableColumns += 1
-            } else if stableColumns >= 3 {
-                break
-            } else {
-                stableColumns = 0
-            }
-        }
-        return stableColumns >= 3 ? min(maximumWidth, stableColumns + 4) : 0
-    }
-
-    private static func hasEnoughVisualDetail(
-        _ pixels: PixelBuffer,
-        cropTop: Int,
-        cropWidth: Int
-    ) -> Bool {
-        let xStep = max(2, cropWidth / 64)
-        let yStep = max(2, (pixels.height - cropTop) / 48)
-        var sum = 0.0
-        var sumOfSquares = 0.0
-        var count = 0.0
-        for y in stride(from: cropTop, to: pixels.height, by: yStep) {
-            for x in stride(from: 0, to: cropWidth, by: xStep) {
-                let value = Double(pixels.luminance(x: x, y: y))
-                sum += value
-                sumOfSquares += value * value
-                count += 1
-            }
-        }
-        guard count > 0 else { return false }
-        let variance = sumOfSquares / count - pow(sum / count, 2)
-        return variance > 16
-    }
-
-    private static func alignmentError(
-        _ previous: PixelBuffer,
-        _ current: PixelBuffer,
-        offset: Int,
-        cropTop: Int,
-        rightMargin: Int
-    ) -> Double {
-        let overlapHeight = previous.height - offset - cropTop
-        let usableWidth = previous.width - rightMargin
-        guard overlapHeight > previous.height / 6, usableWidth > 20 else {
-            return .greatestFiniteMagnitude
-        }
-
-        let xStep = max(2, usableWidth / 180)
-        let yStep = max(2, overlapHeight / 120)
-        var totalDifference: UInt64 = 0
-        var samples = 0
-        for currentY in stride(from: cropTop, to: cropTop + overlapHeight, by: yStep) {
-            let previousY = currentY + offset
-            for x in stride(from: 2, to: max(3, usableWidth - 2), by: xStep) {
-                let previousIndex = (previousY * previous.width + x) * 4
-                let currentIndex = (currentY * current.width + x) * 4
-                totalDifference += UInt64(previous.difference(
-                    at: previousIndex,
-                    versus: current,
-                    at: currentIndex
-                ))
-                samples += 1
-            }
-        }
-        guard samples > 0 else { return .greatestFiniteMagnitude }
-        return Double(totalDifference) / Double(samples * 3 * 255)
-    }
-
-    private static func bestMatch(
-        _ previous: PixelBuffer,
-        _ current: PixelBuffer,
-        offsets: ClosedRange<Int>,
-        cropTop: Int,
-        rightMargin: Int
-    ) -> ScrollingCaptureMatch? {
-        guard !offsets.isEmpty else { return nil }
-        var bestOffset = 0
-        var bestError = Double.greatestFiniteMagnitude
-        for candidate in offsets {
-            let error = alignmentError(
-                previous,
-                current,
-                offset: candidate,
-                cropTop: cropTop,
-                rightMargin: rightMargin
-            )
-            if error < bestError {
-                bestError = error
-                bestOffset = candidate
-            }
-        }
-        guard bestOffset > 0, bestError.isFinite, bestError <= 0.22 else { return nil }
-        return ScrollingCaptureMatch(
-            verticalOffset: bestOffset,
-            confidence: max(0, min(1, 1 - bestError / 0.22)),
-            rightMargin: rightMargin
-        )
-    }
-
-    private static func fallbackMatch(
+    private static func topProjectionCandidates(
         _ previous: PixelBuffer,
         _ current: PixelBuffer,
         maximumOffset: Int,
         cropTop: Int,
+        cropBottom: Int,
+        cropLeft: Int,
         rightMargin: Int
-    ) -> ScrollingCaptureMatch? {
-        let coarseStep = max(1, maximumOffset / 48)
-        var coarseOffsets = Array(stride(from: 1, through: maximumOffset, by: coarseStep))
-        if coarseOffsets.last != maximumOffset {
-            coarseOffsets.append(maximumOffset)
+    ) -> [Int] {
+        let usableWidth = previous.width - cropLeft - rightMargin
+        let prevSig = previous.rowSignatures(cropLeft: cropLeft, usableWidth: usableWidth)
+        let currSig = current.rowSignatures(cropLeft: cropLeft, usableWidth: usableWidth)
+        let scrollableBottom = previous.height - cropBottom
+        let minimumOverlap = max(16, (scrollableBottom - cropTop) / 6)
+
+        var scored: [(offset: Int, error: Double)] = []
+        scored.reserveCapacity(maximumOffset)
+
+        for offset in 1...maximumOffset {
+            let overlapHeight = scrollableBottom - offset - cropTop
+            guard overlapHeight >= minimumOverlap else { break }
+            var err = 0.0
+            for currY in cropTop..<(cropTop + overlapHeight) {
+                let prevY = currY + offset
+                let a = prevSig[prevY]
+                let b = currSig[currY]
+                err += abs(a.meanLuminance - b.meanLuminance)
+                    + abs(a.meanGradient - b.meanGradient) * 2.5
+            }
+            scored.append((offset, err / Double(overlapHeight)))
         }
-        var bestOffset = 0
-        var bestError = Double.greatestFiniteMagnitude
-        for candidate in coarseOffsets {
-            let error = alignmentError(
-                previous,
-                current,
-                offset: candidate,
-                cropTop: cropTop,
-                rightMargin: rightMargin
-            )
-            if error < bestError {
-                bestError = error
-                bestOffset = candidate
+
+        scored.sort { $0.error < $1.error }
+        var picks: [Int] = []
+        for entry in scored {
+            if picks.allSatisfy({ abs($0 - entry.offset) >= 6 }) {
+                picks.append(entry.offset)
+                if picks.count >= 5 {
+                    break
+                }
             }
         }
-        guard bestOffset > 0, bestError.isFinite, bestError <= 0.22 else { return nil }
-        let lowerBound = max(1, bestOffset - coarseStep)
-        let upperBound = min(maximumOffset, bestOffset + coarseStep)
-        return bestMatch(
+        return picks
+    }
+
+    private static func refineAndSelectBestMatch(
+        _ previous: PixelBuffer,
+        _ current: PixelBuffer,
+        seedOffsets: [Int],
+        maximumOffset: Int,
+        cropTop: Int,
+        cropBottom: Int,
+        cropLeft: Int,
+        rightMargin: Int
+    ) -> ScrollingCaptureMatch? {
+        var evaluated = Set<Int>()
+        var bestOffset = 0
+        var bestError = Double.greatestFiniteMagnitude
+
+        for seed in seedOffsets {
+            let low = max(1, seed - 4)
+            let high = min(maximumOffset, seed + 4)
+            for candidate in low...high where evaluated.insert(candidate).inserted {
+                let error = edgeWeightedAlignmentError(
+                    previous,
+                    current,
+                    offset: candidate,
+                    cropTop: cropTop,
+                    cropBottom: cropBottom,
+                    cropLeft: cropLeft,
+                    rightMargin: rightMargin
+                )
+                if error < bestError {
+                    bestError = error
+                    bestOffset = candidate
+                }
+            }
+        }
+
+        guard bestOffset > 0, bestError.isFinite, bestError <= maximumAcceptedError else {
+            return nil
+        }
+
+        let seam = findOptimalSeamRow(
             previous,
             current,
-            offsets: lowerBound...upperBound,
+            offset: bestOffset,
             cropTop: cropTop,
+            cropBottom: cropBottom,
+            cropLeft: cropLeft,
             rightMargin: rightMargin
         )
+        guard seam.localError <= maximumSeamBandError else {
+            return nil
+        }
+
+        return ScrollingCaptureMatch(
+            verticalOffset: bestOffset,
+            confidence: max(0, min(1, 1 - bestError / maximumAcceptedError)),
+            leftMargin: cropLeft,
+            rightMargin: rightMargin,
+            seamYInCurrent: seam.row,
+            frozenFooterHeight: cropBottom
+        )
+    }
+
+    private static func edgeWeightedAlignmentError(
+        _ previous: PixelBuffer,
+        _ current: PixelBuffer,
+        offset: Int,
+        cropTop: Int,
+        cropBottom: Int,
+        cropLeft: Int,
+        rightMargin: Int
+    ) -> Double {
+        let scrollableBottom = previous.height - cropBottom
+        let overlapHeight = scrollableBottom - offset - cropTop
+        let usableWidth = previous.width - cropLeft - rightMargin
+        guard overlapHeight > max(12, (scrollableBottom - cropTop) / 6), usableWidth > 20 else {
+            return .greatestFiniteMagnitude
+        }
+
+        let startX = max(2, cropLeft + 2)
+        let endX = min(previous.width - 2, cropLeft + usableWidth - 2)
+        let xStep = max(2, usableWidth / 160)
+        // Use dense row sampling (yStep = 1 for modest overlaps, at most 2 for tall Retina views)
+        let yStep = overlapHeight > 700 ? 2 : 1
+        var weightedDiffSum = 0.0
+        var weightSum = 0.0
+
+        for currentY in stride(from: cropTop, to: cropTop + overlapHeight, by: yStep) {
+            let previousY = currentY + offset
+            var prevLum = current.luminance(x: startX, y: currentY)
+            for x in stride(from: startX, to: max(startX + 1, endX), by: xStep) {
+                let previousIndex = (previousY * previous.width + x) * 4
+                let currentIndex = (currentY * current.width + x) * 4
+                let diff = Double(previous.difference(
+                    at: previousIndex,
+                    versus: current,
+                    at: currentIndex
+                ))
+                let currLum = current.luminance(x: x, y: currentY)
+                let edgeStrength = abs(currLum - prevLum)
+                prevLum = currLum
+                // Emphasize text strokes and UI edges over flat white background.
+                let weight = edgeStrength >= 14 ? 3.0 : 1.0
+                weightedDiffSum += diff * weight
+                weightSum += weight
+            }
+        }
+        guard weightSum > 0 else { return .greatestFiniteMagnitude }
+        return weightedDiffSum / (weightSum * 3 * 255)
+    }
+
+    /// Searches the lower half of the overlap band for the cleanest horizontal cut row:
+    /// lowest pixel error between frames + lowest horizontal edge energy (preferring blank lines).
+    private static func findOptimalSeamRow(
+        _ previous: PixelBuffer,
+        _ current: PixelBuffer,
+        offset: Int,
+        cropTop: Int,
+        cropBottom: Int,
+        cropLeft: Int,
+        rightMargin: Int
+    ) -> (row: Int, localError: Double) {
+        let scrollableBottom = previous.height - cropBottom
+        let overlapStart = cropTop
+        let overlapEnd = scrollableBottom - offset
+        guard overlapEnd > overlapStart + 4 else {
+            return (max(cropTop, overlapEnd), 0)
+        }
+
+        let usableWidth = previous.width - cropLeft - rightMargin
+        let startX = max(2, cropLeft + 2)
+        let endX = min(previous.width - 2, cropLeft + usableWidth - 2)
+        let xStep = max(2, usableWidth / 120)
+        // Search the lower 60% of the overlap region so we keep high-confidence content
+        // from the previous frame while avoiding cutting at the very bottom edge.
+        let searchStart = overlapStart + max(2, (overlapEnd - overlapStart) * 2 / 5)
+        let searchEnd = max(searchStart + 1, overlapEnd - 2)
+
+        var bestRow = overlapEnd
+        var bestScore = Double.greatestFiniteMagnitude
+        var bestRowError = Double.greatestFiniteMagnitude
+
+        for currY in searchStart..<searchEnd {
+            let prevY = currY + offset
+            var diffSum = 0
+            var gradSum = 0
+            var samples = 0
+            var prevLum = current.luminance(x: startX, y: currY)
+            for x in stride(from: startX, to: max(startX + 1, endX), by: xStep) {
+                let prevIndex = (prevY * previous.width + x) * 4
+                let currIndex = (currY * current.width + x) * 4
+                diffSum += previous.difference(at: prevIndex, versus: current, at: currIndex)
+                let lum = current.luminance(x: x, y: currY)
+                gradSum += abs(lum - prevLum)
+                prevLum = lum
+                samples += 1
+            }
+            guard samples > 0 else { continue }
+            let rowError = Double(diffSum) / Double(samples * 3 * 255)
+            let rowGradient = Double(gradSum) / Double(samples * 255)
+            // Strongly prefer zero-error rows, and among tied rows prefer blank/low-gradient rows.
+            let score = rowError + rowGradient * 0.08
+            if score < bestScore {
+                bestScore = score
+                bestRow = currY
+                bestRowError = rowError
+            }
+        }
+
+        return (bestRow, bestRowError)
     }
 }

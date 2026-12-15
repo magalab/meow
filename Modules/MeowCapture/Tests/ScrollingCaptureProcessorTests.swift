@@ -73,6 +73,104 @@ struct ScrollingCaptureProcessorTests {
         #expect(finalImage.isReduced)
         #expect(finalImage.image.width * finalImage.image.height <= 5_100)
     }
+
+    @Test("Scrolling capture processor keeps a sticky bottom footer only once at the bottom")
+    func keepsStickyFooterOnlyOnce() async throws {
+        let source = try makeScrollingSourceImage(width: 220, height: 360)
+        let viewportHeight = 180
+        let footerHeight = 24
+        let offset = 48
+
+        func makeFrame(at offset: Int) throws -> CGImage {
+            let crop = try #require(source.cropping(to: CGRect(x: 0, y: offset, width: 220, height: viewportHeight)))
+            let ctx = try #require(CGContext(
+                data: nil,
+                width: 220,
+                height: viewportHeight,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: 220, height: viewportHeight))
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fill(CGRect(x: 0, y: 0, width: 220, height: footerHeight))
+            return try #require(ctx.makeImage())
+        }
+
+        let first = try makeFrame(at: 0)
+        let second = try makeFrame(at: offset)
+        let processor = ScrollingCaptureProcessor(
+            firstFrame: first,
+            configuration: makeDefaultProcessorConfiguration()
+        )
+        let outcome = await processor.process(second, isAutoScrolling: false)
+        guard case .appended = outcome else {
+            Issue.record("Expected frame with sticky footer to append cleanly")
+            return
+        }
+        let finalImage = try #require(await processor.makeFinalImage())
+        #expect(finalImage.image.height == viewportHeight + offset)
+    }
+
+    @Test("Processor automatically crops confirmed structured left sidebar without repeating it")
+    func cropsConfirmedStaticLeftSidebar() async throws {
+        let contentWidth = 240
+        let sidebarWidth = 72
+        let viewportHeight = 200
+        let step = 52
+        let source = try makeScrollingSourceImage(width: contentWidth, height: 420)
+
+        func makeFrame(at yOffset: Int) throws -> CGImage {
+            let content = try #require(source.cropping(to: CGRect(
+                x: 0,
+                y: yOffset,
+                width: contentWidth,
+                height: viewportHeight
+            )))
+            let totalWidth = sidebarWidth + contentWidth
+            let context = try #require(CGContext(
+                data: nil,
+                width: totalWidth,
+                height: viewportHeight,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
+            context.setFillColor(NSColor.white.cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: totalWidth, height: viewportHeight))
+            context.draw(content, in: CGRect(x: sidebarWidth, y: 0, width: contentWidth, height: viewportHeight))
+            context.setFillColor(NSColor(calibratedWhite: 0.14, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: sidebarWidth, height: viewportHeight))
+            for y in stride(from: 10, to: viewportHeight - 10, by: 18) {
+                context.setFillColor(NSColor(calibratedWhite: 0.78, alpha: 1).cgColor)
+                context.fill(CGRect(x: 12, y: y, width: sidebarWidth - 24, height: 6))
+            }
+            context.setFillColor(NSColor(calibratedWhite: 0.35, alpha: 1).cgColor)
+            context.fill(CGRect(x: sidebarWidth - 1, y: 0, width: 1, height: viewportHeight))
+            return try #require(context.makeImage())
+        }
+
+        let first = try makeFrame(at: 0)
+        let second = try makeFrame(at: step)
+        let third = try makeFrame(at: step * 2)
+        let processor = ScrollingCaptureProcessor(
+            firstFrame: first,
+            configuration: makeDefaultProcessorConfiguration()
+        )
+        guard case .appended = await processor.process(second, isAutoScrolling: false),
+              case .appended = await processor.process(third, isAutoScrolling: false)
+        else {
+            Issue.record("Expected both scrolled frames with static sidebar to append cleanly")
+            return
+        }
+
+        let finalImage = try #require(await processor.makeFinalImage())
+        #expect(finalImage.image.height == viewportHeight + step * 2)
+        #expect(finalImage.image.width <= contentWidth + 4)
+        #expect(finalImage.image.width >= contentWidth - 4)
+    }
 }
 
 private func makeDefaultProcessorConfiguration() -> ScrollingCaptureProcessorConfiguration {

@@ -11,6 +11,16 @@ public actor ScrollingCaptureProcessor {
     private var consecutiveStableFrames = 0
     private var frozenHeaderCandidates: [Int] = []
     private var confirmedFrozenHeaderHeight = 0
+    private var headerDetectionSettled = false
+    private var frozenFooterCandidates: [Int] = []
+    private var confirmedFrozenFooterHeight = 0
+    private var footerDetectionSettled = false
+    private var leftSidebarCropCandidates: [Int] = []
+    private var confirmedLeftSidebarCrop = 0
+    private var leftSidebarDetectionSettled = false
+    private var rightSidebarCropCandidates: [Int] = []
+    private var confirmedRightSidebarCrop = 0
+    private var rightSidebarDetectionSettled = false
     private var latestConfidence = 0.0
 
     public init(firstFrame: CGImage, configuration: ScrollingCaptureProcessorConfiguration) {
@@ -46,10 +56,50 @@ public actor ScrollingCaptureProcessor {
             return .waiting(currentProgress)
         }
         consecutiveStableFrames = 0
+
+        let probedHorizontal = ScrollingCaptureMatcher.staticHorizontalMargins(
+            previous: referenceFrame,
+            current: frame,
+            frozenHeaderHeight: confirmedFrozenHeaderHeight,
+            frozenFooterHeight: confirmedFrozenFooterHeight
+        )
+        let probedHeader: Int
+        let probedFooter: Int
+        if configuration.automaticallyDetectFrozenHeader {
+            probedHeader = confirmedFrozenHeaderHeight > 0
+                ? confirmedFrozenHeaderHeight
+                : ScrollingCaptureMatcher.frozenHeaderHeight(
+                    previous: referenceFrame,
+                    current: frame,
+                    leftMargin: probedHorizontal.matchLeft,
+                    rightMargin: probedHorizontal.matchRight
+                )
+            probedFooter = confirmedFrozenFooterHeight > 0
+                ? confirmedFrozenFooterHeight
+                : ScrollingCaptureMatcher.frozenFooterHeight(
+                    previous: referenceFrame,
+                    current: frame,
+                    leftMargin: probedHorizontal.matchLeft,
+                    rightMargin: probedHorizontal.matchRight
+                )
+        } else {
+            probedHeader = 0
+            probedFooter = 0
+        }
+
+        let effectiveHorizontal = ScrollingCaptureHorizontalMargins(
+            matchLeft: max(confirmedLeftSidebarCrop, probedHorizontal.matchLeft),
+            matchRight: max(confirmedRightSidebarCrop, probedHorizontal.matchRight),
+            cropLeft: confirmedLeftSidebarCrop > 0 ? confirmedLeftSidebarCrop : probedHorizontal.cropLeft,
+            cropRight: confirmedRightSidebarCrop > 0 ? confirmedRightSidebarCrop : probedHorizontal.cropRight
+        )
+
         guard let match = ScrollingCaptureMatcher.match(
             previous: referenceFrame,
             current: frame,
-            frozenHeaderHeight: confirmedFrozenHeaderHeight
+            frozenHeaderHeight: probedHeader,
+            frozenFooterHeight: probedFooter,
+            horizontalMargins: effectiveHorizontal
         ) else {
             consecutiveFailures += 1
             latestConfidence = 0
@@ -65,14 +115,32 @@ public actor ScrollingCaptureProcessor {
             return .waiting(progress(state: .capturing, isAutoScrolling: isAutoScrolling))
         }
 
-        if configuration.automaticallyDetectFrozenHeader, confirmedFrozenHeaderHeight == 0 {
-            recordFrozenHeaderCandidate(ScrollingCaptureMatcher.frozenHeaderHeight(
-                previous: referenceFrame,
-                current: frame
-            ))
+        if configuration.automaticallyDetectFrozenHeader {
+            if !headerDetectionSettled {
+                recordFrozenHeaderCandidate(probedHeader)
+            }
+            if !footerDetectionSettled {
+                recordFrozenFooterCandidate(probedFooter)
+            }
+            if !leftSidebarDetectionSettled {
+                recordLeftSidebarCropCandidate(probedHorizontal.cropLeft)
+            }
+            if !rightSidebarDetectionSettled {
+                recordRightSidebarCropCandidate(probedHorizontal.cropRight)
+            }
+            stitcher.setHorizontalCrop(
+                left: confirmedLeftSidebarCrop,
+                right: confirmedRightSidebarCrop
+            )
         }
 
-        switch stitcher.appendBottomRows(from: frame, count: match.verticalOffset) {
+        let activeFooterHeight = confirmedFrozenFooterHeight > 0 ? confirmedFrozenFooterHeight : probedFooter
+        switch stitcher.appendFrame(
+            frame,
+            offset: match.verticalOffset,
+            seamYInCurrent: match.seamYInCurrent,
+            frozenFooterHeight: activeFooterHeight
+        ) {
         case .appended:
             referenceFrame = frame
             appendedStripCount += 1
@@ -144,8 +212,52 @@ public actor ScrollingCaptureProcessor {
         guard let minimum = recent.min(), let maximum = recent.max() else { return }
         if minimum >= 10, maximum - minimum <= 6 {
             confirmedFrozenHeaderHeight = minimum
+            headerDetectionSettled = true
         } else if frozenHeaderCandidates.count >= 3 {
             confirmedFrozenHeaderHeight = 0
+            headerDetectionSettled = true
+        }
+    }
+
+    private func recordFrozenFooterCandidate(_ candidate: Int) {
+        frozenFooterCandidates.append(candidate)
+        guard frozenFooterCandidates.count >= 2 else { return }
+        let recent = Array(frozenFooterCandidates.suffix(2))
+        guard let minimum = recent.min(), let maximum = recent.max() else { return }
+        if minimum >= 10, maximum - minimum <= 6 {
+            confirmedFrozenFooterHeight = minimum
+            footerDetectionSettled = true
+        } else if frozenFooterCandidates.count >= 3 {
+            confirmedFrozenFooterHeight = 0
+            footerDetectionSettled = true
+        }
+    }
+
+    private func recordLeftSidebarCropCandidate(_ candidate: Int) {
+        leftSidebarCropCandidates.append(candidate)
+        guard leftSidebarCropCandidates.count >= 2 else { return }
+        let recent = Array(leftSidebarCropCandidates.suffix(2))
+        guard let minimum = recent.min(), let maximum = recent.max() else { return }
+        if minimum >= 24, maximum - minimum <= 12 {
+            confirmedLeftSidebarCrop = maximum
+            leftSidebarDetectionSettled = true
+        } else if leftSidebarCropCandidates.count >= 3 {
+            confirmedLeftSidebarCrop = 0
+            leftSidebarDetectionSettled = true
+        }
+    }
+
+    private func recordRightSidebarCropCandidate(_ candidate: Int) {
+        rightSidebarCropCandidates.append(candidate)
+        guard rightSidebarCropCandidates.count >= 2 else { return }
+        let recent = Array(rightSidebarCropCandidates.suffix(2))
+        guard let minimum = recent.min(), let maximum = recent.max() else { return }
+        if minimum >= 24, maximum - minimum <= 12 {
+            confirmedRightSidebarCrop = maximum
+            rightSidebarDetectionSettled = true
+        } else if rightSidebarCropCandidates.count >= 3 {
+            confirmedRightSidebarCrop = 0
+            rightSidebarDetectionSettled = true
         }
     }
 }
