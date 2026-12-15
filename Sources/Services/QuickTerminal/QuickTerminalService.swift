@@ -229,10 +229,15 @@ final class QuickTerminalService: NSObject {
 
         let created = QuickTerminalPanel(
             contentRect: Self.targetFrame(for: settings.presentationStyle, on: Self.activeScreen()),
-            styleMask: [.borderless, .resizable],
+            styleMask: [.titled, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        created.titleVisibility = .hidden
+        created.titlebarAppearsTransparent = true
+        created.standardWindowButton(.closeButton)?.isHidden = true
+        created.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        created.standardWindowButton(.zoomButton)?.isHidden = true
         created.isOpaque = false
         created.backgroundColor = .clear
         created.hasShadow = true

@@ -45,6 +45,7 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
         currentTheme = theme
         liveFontSize = settings.fontSize
         useMonospacedFont = settings.useMonospacedFont
+        syncEditorController()
         guard settings.enabled else { return }
 
         store.reloadFromDisk()
@@ -100,11 +101,11 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
         currentTheme = theme
         liveFontSize = settings.fontSize
         useMonospacedFont = settings.useMonospacedFont
+        syncEditorController()
         guard settings.enabled else {
             dismiss(releasePanel: true)
             return
         }
-        refreshContentView()
     }
 
     func shutdown() {
@@ -125,16 +126,21 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
 
     private func ensurePanel() -> ScratchpadPanel {
         if let existing = panel {
-            refreshContentView()
+            syncEditorController()
             return existing
         }
 
         let created = ScratchpadPanel(
             contentRect: savedFrame ?? Self.defaultFrame(on: Self.activeScreen()),
-            styleMask: [.borderless, .resizable],
+            styleMask: [.titled, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        created.titleVisibility = .hidden
+        created.titlebarAppearsTransparent = true
+        created.standardWindowButton(.closeButton)?.isHidden = true
+        created.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        created.standardWindowButton(.zoomButton)?.isHidden = true
         created.isOpaque = false
         created.backgroundColor = .clear
         created.hasShadow = true
@@ -142,29 +148,19 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
         created.isMovableByWindowBackground = false
         created.hidesOnDeactivate = false
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        created.minSize = NSSize(width: 420, height: 280)
+        created.minSize = NSSize(width: 480, height: 320)
         created.delegate = self
         created.onShortcut = { [weak self] shortcut in
             self?.handleShortcut(shortcut)
         }
-        panel = created
-        refreshContentView()
-        return created
-    }
-
-    private func refreshContentView() {
-        guard let panel else { return }
+        syncEditorController()
         let rootView = ScratchpadView(
             store: store,
             editorController: editorController,
-            theme: currentTheme,
-            isPinned: isPinned,
-            fontSize: liveFontSize,
-            useMonospacedFont: useMonospacedFont,
             onToggleFont: { [weak self] in
                 guard let self else { return }
                 self.useMonospacedFont.toggle()
-                self.refreshContentView()
+                self.syncEditorController()
             },
             onTogglePin: { [weak self] in
                 self?.togglePin()
@@ -177,13 +173,22 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
         hosting.view.wantsLayer = true
         hosting.view.layer?.backgroundColor = NSColor.clear.cgColor
-        panel.contentViewController = hosting
+        created.contentViewController = hosting
+        panel = created
+        return created
+    }
+
+    private func syncEditorController() {
+        editorController.theme = currentTheme
+        editorController.isPinned = isPinned
+        editorController.fontSize = liveFontSize
+        editorController.useMonospacedFont = useMonospacedFont
     }
 
     private func togglePin() {
         isPinned.toggle()
+        syncEditorController()
         applyWindowLevel()
-        refreshContentView()
     }
 
     private func applyWindowLevel() {
@@ -203,13 +208,13 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
             editorController.focus()
         case .zoomIn:
             liveFontSize = min(liveFontSize + 1, 24)
-            refreshContentView()
+            syncEditorController()
         case .zoomOut:
             liveFontSize = max(liveFontSize - 1, 11)
-            refreshContentView()
+            syncEditorController()
         case .resetZoom:
             liveFontSize = currentSettings.fontSize
-            refreshContentView()
+            syncEditorController()
         }
     }
 
@@ -222,8 +227,8 @@ final class ScratchpadService: NSObject, NSWindowDelegate {
 
     private static func defaultFrame(on screen: NSScreen) -> NSRect {
         let visible = screen.visibleFrame
-        let width = min(max(620, visible.width * 0.48), 780)
-        let height = min(max(440, visible.height * 0.56), 600)
+        let width = min(max(720, visible.width * 0.52), 1040)
+        let height = min(max(500, visible.height * 0.62), 760)
         let x = visible.midX - width / 2
         let y = visible.midY - height / 2 + 20
         return NSRect(x: x.rounded(), y: y.rounded(), width: width.rounded(), height: height.rounded())

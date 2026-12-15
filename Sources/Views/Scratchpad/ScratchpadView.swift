@@ -5,16 +5,11 @@ struct ScratchpadView: View {
     @ObservedObject var store: ScratchpadStore
     @ObservedObject var editorController: ScratchpadEditorController
     @ObservedObject private var lang = LanguageManager.shared
-    let theme: AppTheme
-    let isPinned: Bool
-    let fontSize: Double
-    let useMonospacedFont: Bool
     let onToggleFont: () -> Void
     let onTogglePin: () -> Void
     let onClose: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @State private var selectedCharacterCount = 0
     @State private var statusBanner: String?
     @State private var hoveredButton: ToolbarAction?
 
@@ -28,7 +23,7 @@ struct ScratchpadView: View {
     }
 
     private var palette: ThemePalette {
-        MeowTheme.palette(theme: theme, scheme: colorScheme)
+        MeowTheme.palette(theme: editorController.theme, scheme: colorScheme)
     }
 
     private var surfaceColor: Color {
@@ -64,16 +59,13 @@ struct ScratchpadView: View {
                 ScratchpadTextView(
                     text: store.currentText,
                     slotIndex: store.selectedSlot,
-                    fontSize: fontSize,
-                    useMonospacedFont: useMonospacedFont,
+                    fontSize: editorController.fontSize,
+                    useMonospacedFont: editorController.useMonospacedFont,
                     accentColor: NSColor(palette.preferencesAccent),
                     isDark: colorScheme == .dark,
                     controller: editorController,
                     onTextChange: { newText in
                         store.updateCurrentText(newText)
-                    },
-                    onSelectionCountChange: { count in
-                        selectedCharacterCount = count
                     }
                 )
 
@@ -93,6 +85,9 @@ struct ScratchpadView: View {
                     lineWidth: 1
                 )
         )
+        .onChange(of: store.selectedSlot) { _, _ in
+            editorController.resetSelectionCount()
+        }
     }
 
     private var titleBar: some View {
@@ -133,8 +128,8 @@ struct ScratchpadView: View {
 
                 toolbarButton(
                     id: .toggleFont,
-                    symbol: useMonospacedFont ? "chevron.left.forwardslash.chevron.right" : "textformat",
-                    isActive: false,
+                    symbol: "chevron.left.forwardslash.chevron.right",
+                    isActive: editorController.useMonospacedFont,
                     help: L10n.scratchpadFontToggleHelp,
                     action: onToggleFont
                 )
@@ -152,9 +147,9 @@ struct ScratchpadView: View {
 
                 toolbarButton(
                     id: .pin,
-                    symbol: isPinned ? "pin.fill" : "pin",
-                    isActive: isPinned,
-                    help: isPinned ? L10n.scratchpadUnpinHelp : L10n.scratchpadPinHelp,
+                    symbol: editorController.isPinned ? "pin.fill" : "pin",
+                    isActive: editorController.isPinned,
+                    help: editorController.isPinned ? L10n.scratchpadUnpinHelp : L10n.scratchpadPinHelp,
                     action: onTogglePin
                 )
 
@@ -224,10 +219,10 @@ struct ScratchpadView: View {
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(.secondary)
 
-            if selectedCharacterCount > 0 {
+            if editorController.selectedCharacterCount > 0 {
                 Text("·")
                     .foregroundStyle(.tertiary)
-                Text(String(format: L10n.scratchpadStatusSelected, selectedCharacterCount))
+                Text(String(format: L10n.scratchpadStatusSelected, editorController.selectedCharacterCount))
                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .foregroundStyle(palette.preferencesAccent)
             }
@@ -307,7 +302,11 @@ private struct ScratchpadDragArea: NSViewRepresentable {
 
     final class DragNSView: NSView {
         override func mouseDown(with event: NSEvent) {
-            window?.performDrag(with: event)
+            if event.clickCount == 2 {
+                window?.zoom(nil)
+            } else {
+                window?.performDrag(with: event)
+            }
         }
     }
 }

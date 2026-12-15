@@ -3,7 +3,26 @@ import SwiftUI
 
 @MainActor
 final class ScratchpadEditorController: ObservableObject {
+    @Published var theme: AppTheme = .gingerCat
+    @Published var isPinned: Bool = false
+    @Published var fontSize: Double = ScratchpadSettings.default.fontSize
+    @Published var useMonospacedFont: Bool = ScratchpadSettings.default.useMonospacedFont
+    @Published private(set) var selectedCharacterCount: Int = 0
+
     weak var textView: NSTextView?
+
+    func syncSelectionCount() {
+        let count = textView?.selectedRange().length ?? 0
+        if selectedCharacterCount != count {
+            selectedCharacterCount = count
+        }
+    }
+
+    func resetSelectionCount() {
+        if selectedCharacterCount != 0 {
+            selectedCharacterCount = 0
+        }
+    }
 
     func replaceAllUndoable(with newText: String) {
         guard let textView else { return }
@@ -35,7 +54,6 @@ struct ScratchpadTextView: NSViewRepresentable {
     let isDark: Bool
     let controller: ScratchpadEditorController
     let onTextChange: (String) -> Void
-    let onSelectionCountChange: (Int) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -48,6 +66,8 @@ struct ScratchpadTextView: NSViewRepresentable {
         scrollView.autohidesScrollers = true
         scrollView.borderType = .noBorder
         scrollView.drawsBackground = false
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.contentInsets = NSEdgeInsetsZero
 
         let textView = PlainPasteTextView()
         textView.delegate = context.coordinator
@@ -79,6 +99,7 @@ struct ScratchpadTextView: NSViewRepresentable {
         scrollView.documentView = textView
         controller.textView = textView
         context.coordinator.lastSlotIndex = slotIndex
+        context.coordinator.lastStyleSignature = styleSignature
         return scrollView
     }
 
@@ -86,7 +107,10 @@ struct ScratchpadTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NSTextView else { return }
         controller.textView = textView
-        applyStyling(to: textView)
+        if context.coordinator.lastStyleSignature != styleSignature {
+            context.coordinator.lastStyleSignature = styleSignature
+            applyStyling(to: textView)
+        }
 
         if context.coordinator.lastSlotIndex != slotIndex {
             context.coordinator.lastSlotIndex = slotIndex
@@ -95,7 +119,6 @@ struct ScratchpadTextView: NSViewRepresentable {
             textView.undoManager?.removeAllActions()
             textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             context.coordinator.isProgrammaticUpdate = false
-            onSelectionCountChange(0)
         } else if textView.string != text {
             context.coordinator.isProgrammaticUpdate = true
             let selected = textView.selectedRange()
@@ -105,6 +128,10 @@ struct ScratchpadTextView: NSViewRepresentable {
             textView.setSelectedRange(NSRange(location: clampedLoc, length: 0))
             context.coordinator.isProgrammaticUpdate = false
         }
+    }
+
+    private var styleSignature: String {
+        "\(fontSize)|\(useMonospacedFont)|\(isDark)|\(accentColor.description)"
     }
 
     private func applyStyling(to textView: NSTextView) {
@@ -121,8 +148,8 @@ struct ScratchpadTextView: NSViewRepresentable {
         textView.textColor = foreground
         textView.insertionPointColor = accentColor
         textView.selectedTextAttributes = [
-            .backgroundColor: accentColor.withAlphaComponent(isDark ? 0.30 : 0.22),
-            .foregroundColor: foreground,
+            .backgroundColor: NSColor.selectedTextBackgroundColor,
+            .foregroundColor: NSColor.selectedTextColor,
         ]
         textView.typingAttributes = [
             .font: font,
@@ -144,6 +171,7 @@ struct ScratchpadTextView: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ScratchpadTextView
         var lastSlotIndex: Int = 0
+        var lastStyleSignature: String = ""
         var isProgrammaticUpdate = false
 
         init(parent: ScratchpadTextView) {
@@ -158,8 +186,11 @@ struct ScratchpadTextView: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
-            guard let textView = notification.object as? NSTextView else { return }
-            parent.onSelectionCountChange(textView.selectedRange().length)
+            guard !isProgrammaticUpdate else { return }
+            let controller = parent.controller
+            Task { @MainActor in
+                controller.syncSelectionCount()
+            }
         }
     }
 }
