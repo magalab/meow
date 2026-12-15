@@ -108,6 +108,9 @@ struct ActionMenu: View {
 
             case .calculation:
                 menuRow(action: .execute, title: L10n.calculatorResult, systemImage: "equal.circle", shortcuts: ["↩"])
+
+            case .devUtility:
+                menuRow(action: .execute, title: L10n.actionMenuCopy, systemImage: "doc.on.doc", shortcuts: ["↩"])
             }
         }
     }

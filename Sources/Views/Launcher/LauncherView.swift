@@ -49,6 +49,10 @@ struct LauncherView: View {
     @State private var launcherHeightUpdateWorkItem: DispatchWorkItem?
 
     private var groupedResults: [(title: String, items: [SearchItem])] {
+        let devUtilities = filteredResults.filter {
+            if case .devUtility = $0 { return true }
+            return false
+        }
         let calculations = filteredResults.filter {
             if case .calculation = $0 { return true }
             return false
@@ -75,6 +79,9 @@ struct LauncherView: View {
         }
 
         var sections: [(title: String, items: [SearchItem])] = []
+        if !devUtilities.isEmpty {
+            sections.append((L10n.launcherSectionDevUtilities, devUtilities))
+        }
         if !calculations.isEmpty {
             if pinnedClipboard.isEmpty && !commands.isEmpty {
                 sections.append((L10n.launcherSectionCommands, calculations + commands))
@@ -117,7 +124,7 @@ struct LauncherView: View {
         case .commands:
             return viewModel.results.filter {
                 switch $0 {
-                case .command, .calculation: return true
+                case .command, .calculation, .devUtility: return true
                 default: return false
                 }
             }
@@ -663,7 +670,7 @@ struct LauncherView: View {
             }
             actions += [.askAI, .delete]
             return actions
-        case .command, .calculation:
+        case .command, .calculation, .devUtility:
             return [.execute]
         }
     }
@@ -699,7 +706,7 @@ struct LauncherView: View {
             return true
         case (.command, .execute):
             return true
-        case (.calculation, .execute):
+        case (.calculation, .execute), (.devUtility, .execute):
             return true
         default:
             return false

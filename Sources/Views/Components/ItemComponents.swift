@@ -80,7 +80,7 @@ struct SearchItemIcon: View {
                 Image(systemName: item.symbolName)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.launcherAccent)
-            case .calculation:
+            case .calculation, .devUtility:
                 Image(systemName: item.symbolName)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(palette.launcherAccent)

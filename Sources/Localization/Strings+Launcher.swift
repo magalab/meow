@@ -25,6 +25,10 @@ extension L10n {
         loc("category.clipboard")
     }
 
+    static var launcherSectionDevUtilities: String {
+        loc("launcher.section.devUtilities")
+    }
+
     static var launcherSectionCommands: String {
         loc("launcher.section.commands")
     }

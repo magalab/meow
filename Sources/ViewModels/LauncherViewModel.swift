@@ -74,6 +74,7 @@ final class LauncherViewModel: ObservableObject {
     private let launchHistoryStore: LaunchHistoryStore
     private let clipboardStore: ClipboardStore
     private let calculator = CalculatorEvaluator()
+    private let devUtilityEvaluator = DevUtilityEvaluator()
     private let currentBundleID = Bundle.main.bundleIdentifier?.lowercased()
     private let discoveryRefreshInterval: TimeInterval = 8
 
@@ -607,6 +608,9 @@ final class LauncherViewModel: ObservableObject {
         case let .calculation(calculation):
             onCopyText?(calculation.result)
             results = []
+        case let .devUtility(utility):
+            onCopyText?(utility.copyText)
+            results = []
         }
     }
 
@@ -698,7 +702,8 @@ final class LauncherViewModel: ObservableObject {
 
     private func refreshResults() {
         clipboardSearchTask?.cancel()
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let rawQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = rawQuery.lowercased()
         if q.isEmpty {
             // Keep the hotkey launcher quiet until the user starts searching.
             isSearchingClipboard = false
@@ -714,6 +719,7 @@ final class LauncherViewModel: ObservableObject {
             return
         }
 
+        let devUtilities = devUtilityEvaluator.evaluate(rawQuery).map { SearchItem.devUtility($0) }
         let inlineCalculation = inlineCalculationResult(for: q)
 
         let shouldSearchClipboard = settings.clipboardHistoryEnabled
@@ -727,6 +733,9 @@ final class LauncherViewModel: ObservableObject {
         if let inlineCalculation {
             ranked.insert(.calculation(inlineCalculation), at: 0)
         }
+        if !devUtilities.isEmpty {
+            ranked.insert(contentsOf: devUtilities, at: 0)
+        }
         results = ranked
 
         guard shouldSearchClipboard else { return }
@@ -739,6 +748,9 @@ final class LauncherViewModel: ObservableObject {
             var updatedResults = rankedSearchResults(query: q, clipboardEntries: persisted)
             if let inlineCalculation {
                 updatedResults.insert(.calculation(inlineCalculation), at: 0)
+            }
+            if !devUtilities.isEmpty {
+                updatedResults.insert(contentsOf: devUtilities, at: 0)
             }
             if updatedResults != results {
                 results = updatedResults

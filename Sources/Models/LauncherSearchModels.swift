@@ -12,6 +12,8 @@ extension SearchItem {
             return entry.content.localizedTypeLabel
         case .calculation:
             return L10n.calculatorResult
+        case let .devUtility(utility):
+            return utility.subtitle
         }
     }
 
@@ -29,6 +31,8 @@ extension SearchItem {
             return entry.symbolName
         case .calculation:
             return "equal.circle.fill"
+        case let .devUtility(utility):
+            return utility.symbolName
         }
     }
 }

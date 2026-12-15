@@ -7,6 +7,7 @@
 "calculator.result" = "Calculation";
 "category.application" = "Application";
 "category.clipboard" = "Clipboard";
+"launcher.section.devUtilities" = "Quick Convert";
 "launcher.section.commands" = "Commands";
 "launcher.section.applications" = "Applications";
 "launcher.section.clipboard" = "Clipboard History";

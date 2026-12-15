@@ -7,6 +7,7 @@
 "calculator.result" = "计算结果";
 "category.application" = "应用程序";
 "category.clipboard" = "剪贴板";
+"launcher.section.devUtilities" = "快转";
 "launcher.section.commands" = "命令";
 "launcher.section.applications" = "应用";
 "launcher.section.clipboard" = "剪贴板历史";
