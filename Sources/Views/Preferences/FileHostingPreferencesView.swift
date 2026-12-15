@@ -38,33 +38,67 @@ struct FileHostingPreferencesView: View {
     @State private var message = ""
     @State private var preset = S3Preset.custom
     @State private var selectedPage = FileHostingPreferencePage.configuration
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var palette: ThemePalette {
+        MeowTheme.palette(theme: theme, scheme: colorScheme)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Picker(L10n.uploadConfiguration, selection: $settings.selectedS3ConfigID) {
-                    ForEach(settings.s3Configurations, id: \.id) { config in
-                        Text(config.name).tag(config.id)
-                    }
-                }
-                .onChange(of: settings.selectedS3ConfigID) { _, _ in loadSelectedConfiguration() }
-                Button {
-                    addConfiguration()
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .help(L10n.uploadAddConfiguration)
-                Button(role: .destructive) {
-                    deleteSelectedConfiguration()
-                } label: {
-                    Image(systemName: "minus")
-                }
-                .help(L10n.uploadDeleteConfiguration)
-                .disabled(settings.s3Configurations.count <= 1)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            PreferenceCardGroup(theme: theme) {
+                PreferenceToggleRow(
+                    title: L10n.uploadEnabled,
+                    subtitle: settings.s3.name,
+                    symbol: "icloud.and.arrow.up",
+                    theme: theme,
+                    isOn: $settings.s3.isEnabled
+                )
 
-            Toggle(L10n.uploadEnabled, isOn: $settings.s3.isEnabled)
-                .font(.headline)
+                PreferenceGroupDivider()
+
+                HStack(spacing: 12) {
+                    Image(systemName: "externaldrive.connected.to.line.below")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.preferencesAccent)
+                        .frame(width: 30, height: 30)
+                        .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+
+                    Text(L10n.uploadConfiguration)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+
+                    Spacer()
+
+                    Picker("", selection: $settings.selectedS3ConfigID) {
+                        ForEach(settings.s3Configurations, id: \.id) { config in
+                            Text(config.name).tag(config.id)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 170)
+                    .onChange(of: settings.selectedS3ConfigID) { _, _ in loadSelectedConfiguration() }
+
+                    Button {
+                        addConfiguration()
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(L10n.uploadAddConfiguration)
+
+                    Button(role: .destructive) {
+                        deleteSelectedConfiguration()
+                    } label: {
+                        Image(systemName: "minus")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(L10n.uploadDeleteConfiguration)
+                    .disabled(settings.s3Configurations.count <= 1)
+                }
+                .preferencePanelRow(palette: palette)
+            }
 
             Picker("", selection: $selectedPage) {
                 ForEach(FileHostingPreferencePage.allCases) { page in
@@ -82,7 +116,6 @@ struct FileHostingPreferencesView: View {
                 historyPage
             }
         }
-        .padding(14)
         .animation(.snappy(duration: 0.22), value: selectedPage)
         .onAppear {
             loadSelectedConfiguration()
@@ -90,105 +123,179 @@ struct FileHostingPreferencesView: View {
     }
 
     private var configurationPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            GroupBox(L10n.uploadS3Configuration) {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
-                    field(L10n.uploadConfigurationName, text: $settings.s3.name)
-                    GridRow {
-                        Text(L10n.uploadPreset)
-                        Picker("", selection: Binding(
-                            get: { preset },
-                            set: { value in
-                                preset = value
-                                applyPreset(value)
-                            }
-                        )) {
-                            ForEach(S3Preset.allCases) { preset in Text(preset.title).tag(preset) }
-                        }
-                        .labelsHidden()
-                    }
-                    endpointField
-                    regionField
-                    field(L10n.uploadBucket, text: $settings.s3.bucket)
-                    field(L10n.uploadAccessKeyID, text: $settings.s3.accessKeyID)
-                    GridRow {
-                        Text(L10n.uploadSecretAccessKey)
-                        SecureField("", text: $secret)
-                            .textFieldStyle(.roundedBorder)
-                            .onSubmit { saveSecret() }
-                    }
-                    field(L10n.uploadObjectKeyTemplate, text: $settings.s3.objectKeyTemplate)
-                    GridRow {
-                        Color.clear.frame(width: 1, height: 1)
-                        Text(L10n.uploadObjectKeyHint).font(.caption).foregroundStyle(.secondary)
-                    }
-                    GridRow {
-                        Text(L10n.uploadURLStrategy)
-                        Picker("", selection: $settings.s3.publicURLStrategy) {
-                            Text(L10n.uploadURLCustom).tag(S3PublicURLStrategy.customDomain)
-                            Text(L10n.uploadURLPublic).tag(S3PublicURLStrategy.publicBucket)
-                        }.labelsHidden()
-                    }
-                    field(L10n.uploadPublicBaseURL, text: $settings.s3.publicBaseURL)
-                    GridRow {
-                        Text(L10n.uploadURLStyle)
-                        Picker("", selection: $settings.s3.urlStyle) {
-                            Text(L10n.uploadURLStylePath).tag(S3URLStyle.path)
-                            Text(L10n.uploadURLStyleVirtualHosted).tag(S3URLStyle.virtualHosted)
-                        }.labelsHidden()
-                    }
-                }
-                .padding(8)
-            }
+        VStack(alignment: .leading, spacing: 12) {
+            PreferenceCardGroup(theme: theme) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(L10n.uploadS3Configuration)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
 
-            HStack {
-                Button(L10n.uploadSaveCredential) { saveSecret() }
-                Button(L10n.uploadTest) { runTestUpload() }.disabled(service.isUploading)
-                Button(L10n.uploadResetConfiguration, role: .destructive) { resetConfiguration() }
-                if service.isUploading {
-                    ProgressView(value: Double(service.progress?.sentBytes ?? 0), total: Double(max(1, service.progress?.totalBytes ?? 1)))
-                    Button(L10n.actionCancel) { service.cancel() }
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                        field(L10n.uploadConfigurationName, text: $settings.s3.name)
+                        GridRow {
+                            Text(L10n.uploadPreset)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                            Picker("", selection: Binding(
+                                get: { preset },
+                                set: { value in
+                                    preset = value
+                                    applyPreset(value)
+                                }
+                            )) {
+                                ForEach(S3Preset.allCases) { preset in Text(preset.title).tag(preset) }
+                            }
+                            .labelsHidden()
+                        }
+                        endpointField
+                        regionField
+                        field(L10n.uploadBucket, text: $settings.s3.bucket)
+                        field(L10n.uploadAccessKeyID, text: $settings.s3.accessKeyID)
+                        GridRow {
+                            Text(L10n.uploadSecretAccessKey)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                            SecureField("", text: $secret)
+                                .textFieldStyle(.roundedBorder)
+                                .onSubmit { saveSecret() }
+                        }
+                        field(L10n.uploadObjectKeyTemplate, text: $settings.s3.objectKeyTemplate)
+                        GridRow {
+                            Color.clear.frame(width: 1, height: 1)
+                            Text(L10n.uploadObjectKeyHint)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        GridRow {
+                            Text(L10n.uploadURLStrategy)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                            Picker("", selection: $settings.s3.publicURLStrategy) {
+                                Text(L10n.uploadURLCustom).tag(S3PublicURLStrategy.customDomain)
+                                Text(L10n.uploadURLPublic).tag(S3PublicURLStrategy.publicBucket)
+                            }
+                            .labelsHidden()
+                        }
+                        field(L10n.uploadPublicBaseURL, text: $settings.s3.publicBaseURL)
+                        GridRow {
+                            Text(L10n.uploadURLStyle)
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                            Picker("", selection: $settings.s3.urlStyle) {
+                                Text(L10n.uploadURLStylePath).tag(S3URLStyle.path)
+                                Text(L10n.uploadURLStyleVirtualHosted).tag(S3URLStyle.virtualHosted)
+                            }
+                            .labelsHidden()
+                        }
+                    }
+
+                    Divider()
+
+                    HStack(spacing: 8) {
+                        Button(L10n.uploadSaveCredential) { saveSecret() }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.preferencesAccent)
+                            .controlSize(.small)
+                        Button(L10n.uploadTest) { runTestUpload() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(service.isUploading)
+                        Button(L10n.uploadResetConfiguration, role: .destructive) { resetConfiguration() }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        if service.isUploading {
+                            ProgressView(
+                                value: Double(service.progress?.sentBytes ?? 0),
+                                total: Double(max(1, service.progress?.totalBytes ?? 1))
+                            )
+                            Button(L10n.actionCancel) { service.cancel() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                        }
+                        Spacer(minLength: 4)
+                        if !message.isEmpty {
+                            Text(message)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
                 }
-                Text(message).font(.caption).foregroundStyle(.secondary)
+                .padding(14)
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var uploadPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Picker(L10n.uploadLinkFormat, selection: $settings.linkFormat) {
-                Text(L10n.uploadLinkFormatURL).tag(LinkFormat.url)
-                Text(L10n.uploadLinkFormatMarkdown).tag(LinkFormat.markdown)
-                Text(L10n.uploadLinkFormatHTML).tag(LinkFormat.html)
-            }.pickerStyle(.segmented)
+        VStack(alignment: .leading, spacing: 12) {
+            PreferenceCardGroup(theme: theme) {
+                HStack(spacing: 12) {
+                    Image(systemName: "link")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.preferencesAccent)
+                        .frame(width: 30, height: 30)
+                        .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Text(L10n.uploadLinkFormat)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Spacer()
+                    Picker("", selection: $settings.linkFormat) {
+                        Text(L10n.uploadLinkFormatURL).tag(LinkFormat.url)
+                        Text(L10n.uploadLinkFormatMarkdown).tag(LinkFormat.markdown)
+                        Text(L10n.uploadLinkFormatHTML).tag(LinkFormat.html)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 240)
+                }
+                .preferencePanelRow(palette: palette)
 
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 9) {
-                GridRow {
+                PreferenceGroupDivider()
+
+                HStack(spacing: 12) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.preferencesAccent)
+                        .frame(width: 30, height: 30)
+                        .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Text(L10n.uploadHistoryLimit)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Spacer()
                     TextField("", value: $settings.historyLimit, format: .number)
                         .textFieldStyle(.roundedBorder)
+                        .frame(width: 100)
                 }
-                GridRow {
+                .preferencePanelRow(palette: palette)
+
+                PreferenceGroupDivider()
+
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.badge.arrow.up")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.preferencesAccent)
+                        .frame(width: 30, height: 30)
+                        .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     Text(L10n.uploadMaximumFileSize)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Spacer()
                     TextField("", value: $settings.maximumFileSizeMB, format: .number)
                         .textFieldStyle(.roundedBorder)
+                        .frame(width: 100)
+                }
+                .preferencePanelRow(palette: palette)
+
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.uploadHotkey,
+                    subtitle: L10n.uploadHotkeySubtitle,
+                    symbol: "arrow.up.circle",
+                    theme: theme,
+                    keyCode: settings.uploadHotkeyKeyCode,
+                    modifiers: settings.uploadHotkeyModifiers
+                ) { keyCode, modifiers in
+                    settings.uploadHotkeyKeyCode = keyCode
+                    settings.uploadHotkeyModifiers = modifiers
                 }
             }
-
-            PreferenceHotkeyRecorderRow(
-                title: L10n.uploadHotkey,
-                subtitle: L10n.uploadHotkeySubtitle,
-                symbol: "arrow.up.circle",
-                theme: theme,
-                keyCode: settings.uploadHotkeyKeyCode,
-                modifiers: settings.uploadHotkeyModifiers
-            ) { keyCode, modifiers in
-                settings.uploadHotkeyKeyCode = keyCode
-                settings.uploadHotkeyModifiers = modifiers
-            }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var historyPage: some View {
@@ -221,6 +328,7 @@ struct FileHostingPreferencesView: View {
     private func field(_ title: String, text: Binding<String>) -> some View {
         GridRow {
             Text(title)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
             TextField("", text: text).textFieldStyle(.roundedBorder)
         }
     }
@@ -228,6 +336,7 @@ struct FileHostingPreferencesView: View {
     private var endpointField: some View {
         GridRow {
             Text(L10n.uploadEndpoint)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
             TextField(endpointPlaceholder, text: $settings.s3.endpoint)
                 .textFieldStyle(.roundedBorder)
                 .disabled(preset == .aws)
@@ -237,6 +346,7 @@ struct FileHostingPreferencesView: View {
     private var regionField: some View {
         GridRow {
             Text(L10n.uploadRegion)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
             TextField("", text: $settings.s3.region)
                 .textFieldStyle(.roundedBorder)
                 .disabled(preset == .r2)

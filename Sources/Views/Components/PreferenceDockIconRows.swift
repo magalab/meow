@@ -42,13 +42,7 @@ struct PreferenceDockIconPreview: View {
 
             Spacer()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }
 
@@ -89,12 +83,6 @@ struct PreferenceDockIconStyleRow: View {
             .labelsHidden()
             .frame(width: 120)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }

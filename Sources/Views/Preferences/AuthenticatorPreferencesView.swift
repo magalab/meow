@@ -39,29 +39,6 @@ struct AuthenticatorPreferencesView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Picker("", selection: $selectedPage) {
-                ForEach(AuthenticatorPreferencePage.allCases) { page in
-                    Text(page.title).tag(page)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            switch selectedPage {
-            case .overview:
-                overviewPage
-            case .importTokens:
-                importPage
-            case .sync:
-                syncPage
-            }
-        }
-        .sheet(isPresented: $showingAddAccount) {
-            AuthenticatorAddView(service: service)
-        }
-    }
-
-    private var overviewPage: some View {
-        VStack(spacing: 10) {
             PreferenceToggleRow(
                 title: L10n.prefsAuthenticatorEnabledTitle,
                 subtitle: L10n.prefsAuthenticatorEnabledSubtitle,
@@ -70,33 +47,69 @@ struct AuthenticatorPreferencesView: View {
                 isOn: $enabled
             )
 
-            PreferenceInfoRow(
-                title: L10n.prefsAuthenticatorSecurityTitle,
-                subtitle: L10n.prefsAuthenticatorSecuritySubtitle,
-                symbol: "lock.shield",
-                theme: theme
-            )
-
             if enabled {
+                Picker("", selection: $selectedPage) {
+                    ForEach(AuthenticatorPreferencePage.allCases) { page in
+                        Text(page.title).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                switch selectedPage {
+                case .overview:
+                    overviewPage
+                case .importTokens:
+                    importPage
+                case .sync:
+                    syncPage
+                }
+            } else {
+                PreferenceInfoRow(
+                    title: L10n.prefsAuthenticatorSecurityTitle,
+                    subtitle: L10n.prefsAuthenticatorSecuritySubtitle,
+                    symbol: "lock.shield",
+                    theme: theme
+                )
+            }
+        }
+        .animation(.snappy(duration: 0.22), value: enabled)
+        .animation(.snappy(duration: 0.22), value: selectedPage)
+        .sheet(isPresented: $showingAddAccount) {
+            AuthenticatorAddView(service: service)
+        }
+    }
+
+    private var overviewPage: some View {
+        VStack(spacing: 12) {
+            PreferenceCardGroup(theme: theme) {
+                PreferenceInfoRow(
+                    title: L10n.prefsAuthenticatorSecurityTitle,
+                    subtitle: L10n.prefsAuthenticatorSecuritySubtitle,
+                    symbol: "lock.shield",
+                    theme: theme
+                )
+
+                PreferenceGroupDivider()
+
                 PreferenceInfoRow(
                     title: L10n.prefsAuthenticatorAccountsTitle,
                     subtitle: String(format: L10n.prefsAuthenticatorAccountsCount, service.tokens.count),
                     symbol: "person.crop.square.filled.and.at.rectangle",
                     theme: theme
                 )
+            }
 
-                HStack(spacing: 10) {
-                    actionButton(
-                        L10n.authenticatorAddTitle,
-                        symbol: "plus.circle.fill",
-                        action: { showingAddAccount = true }
-                    )
-                    actionButton(
-                        L10n.prefsAuthenticatorOpen,
-                        symbol: "rectangle.portrait.and.arrow.right",
-                        action: service.showPanel
-                    )
-                }
+            HStack(spacing: 10) {
+                actionButton(
+                    L10n.authenticatorAddTitle,
+                    symbol: "plus.circle.fill",
+                    action: { showingAddAccount = true }
+                )
+                actionButton(
+                    L10n.prefsAuthenticatorOpen,
+                    symbol: "rectangle.portrait.and.arrow.right",
+                    action: service.showPanel
+                )
             }
         }
     }

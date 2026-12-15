@@ -19,64 +19,65 @@ struct SystemMonitorPreferencesView: View {
                 isOn: $settings.enabled
             )
 
-            VStack(alignment: .leading, spacing: 10) {
-                settingPicker(
-                    title: L10n.prefsSystemMonitorStatusStyle,
-                    selection: $settings.statusStyle,
-                    options: SystemMonitorStatusStyle.allCases,
-                    titleFor: statusStyleTitle
-                )
-                settingPicker(
-                    title: L10n.prefsSystemMonitorInterval,
-                    selection: $settings.updateInterval,
-                    options: [1.0, 2.0, 5.0, 10.0],
-                    titleFor: { String(format: "%.0f s", $0) }
-                )
-                settingPicker(
-                    title: L10n.prefsSystemMonitorHistory,
-                    selection: $settings.historyDuration,
-                    options: SystemMonitorHistoryDuration.allCases,
-                    titleFor: historyTitle
-                )
-            }
-            .padding(12)
-            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.surfaceStroke, lineWidth: 1)
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L10n.prefsSystemMonitorModules)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-
-                LazyVGrid(
-                    columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                    alignment: .leading,
-                    spacing: 6
-                ) {
-                    ForEach(SystemMonitorModule.allCases, id: \.self) { module in
-                        HStack(spacing: 8) {
-                            Text(moduleTitle(module))
-                                .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Toggle("", isOn: moduleBinding(module))
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.small)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(spacing: 12) {
+                PreferenceCardGroup(theme: theme) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        settingPicker(
+                            title: L10n.prefsSystemMonitorStatusStyle,
+                            selection: $settings.statusStyle,
+                            options: SystemMonitorStatusStyle.allCases,
+                            titleFor: statusStyleTitle
+                        )
+                        Divider()
+                        settingPicker(
+                            title: L10n.prefsSystemMonitorInterval,
+                            selection: $settings.updateInterval,
+                            options: [1.0, 2.0, 5.0, 10.0],
+                            titleFor: { String(format: "%.0f s", $0) }
+                        )
+                        Divider()
+                        settingPicker(
+                            title: L10n.prefsSystemMonitorHistory,
+                            selection: $settings.historyDuration,
+                            options: SystemMonitorHistoryDuration.allCases,
+                            titleFor: historyTitle
+                        )
                     }
+                    .padding(14)
+                }
+
+                PreferenceCardGroup(theme: theme) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(L10n.prefsSystemMonitorModules)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                            alignment: .leading,
+                            spacing: 8
+                        ) {
+                            ForEach(SystemMonitorModule.allCases, id: \.self) { module in
+                                HStack(spacing: 8) {
+                                    Text(moduleTitle(module))
+                                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Toggle("", isOn: moduleBinding(module))
+                                        .labelsHidden()
+                                        .toggleStyle(.switch)
+                                        .controlSize(.small)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.surfaceStroke, lineWidth: 1)
-            )
+            .disabled(!settings.enabled)
+            .opacity(settings.enabled ? 1 : 0.48)
+            .animation(.snappy(duration: 0.2), value: settings.enabled)
         }
     }
 

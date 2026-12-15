@@ -76,7 +76,7 @@ struct ScreenshotPreferencesView: View {
     }
 
     private var capturePage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             pickerRow(
                 title: L10n.prefsScreenshotDefaultModeTitle,
                 subtitle: L10n.prefsScreenshotDefaultModeSubtitle,
@@ -84,6 +84,8 @@ struct ScreenshotPreferencesView: View {
                 selection: $settings.defaultCaptureMode,
                 options: ScreenshotCaptureMode.allCases
             ) { $0.displayName }
+
+            PreferenceGroupDivider()
 
             PreferenceToggleRow(
                 title: L10n.prefsScreenshotWindowShadowTitle,
@@ -93,6 +95,8 @@ struct ScreenshotPreferencesView: View {
                 isOn: $settings.includeWindowShadow
             )
 
+            PreferenceGroupDivider()
+
             PreferenceToggleRow(
                 title: L10n.prefsScreenshotSoundTitle,
                 subtitle: L10n.prefsScreenshotSoundSubtitle,
@@ -101,13 +105,15 @@ struct ScreenshotPreferencesView: View {
                 isOn: $settings.playSound
             )
 
+            PreferenceGroupDivider()
+
             postCaptureActionsRow
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var outputPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             pickerRow(
                 title: L10n.prefsScreenshotOutputTitle,
                 subtitle: L10n.prefsScreenshotOutputSubtitle,
@@ -115,6 +121,8 @@ struct ScreenshotPreferencesView: View {
                 selection: $settings.outputMode,
                 options: ScreenshotOutputMode.allCases
             ) { $0.displayName }
+
+            PreferenceGroupDivider()
 
             pickerRow(
                 title: L10n.prefsScreenshotFormatTitle,
@@ -125,17 +133,21 @@ struct ScreenshotPreferencesView: View {
             ) { $0.displayName }
 
             if settings.imageFormat == .jpeg {
+                PreferenceGroupDivider()
                 sliderRow
             }
 
+            PreferenceGroupDivider()
             saveDirectoryRow
+
+            PreferenceGroupDivider()
             fileNameTemplateRow
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var scrollingPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             pickerRow(
                 title: L10n.prefsScrollingCaptureMaximumHeightTitle,
                 subtitle: L10n.prefsScrollingCaptureMaximumHeightSubtitle,
@@ -143,6 +155,8 @@ struct ScreenshotPreferencesView: View {
                 selection: $settings.scrollingCapture.maximumHeightPixels,
                 options: [15_000, 30_000, 50_000, 100_000]
             ) { String(format: L10n.prefsScrollingCapturePixelsValue, $0) }
+
+            PreferenceGroupDivider()
 
             pickerRow(
                 title: L10n.prefsScrollingCaptureMaximumPixelsTitle,
@@ -152,6 +166,8 @@ struct ScreenshotPreferencesView: View {
                 options: [40_000_000, 80_000_000, 120_000_000]
             ) { String(format: L10n.prefsScrollingCaptureMegapixelsValue, $0 / 1_000_000) }
 
+            PreferenceGroupDivider()
+
             PreferenceToggleRow(
                 title: L10n.prefsScrollingCaptureFrozenHeaderTitle,
                 subtitle: L10n.prefsScrollingCaptureFrozenHeaderSubtitle,
@@ -159,6 +175,8 @@ struct ScreenshotPreferencesView: View {
                 theme: theme,
                 isOn: $settings.scrollingCapture.automaticallyDetectFrozenHeader
             )
+
+            PreferenceGroupDivider()
 
             PreferenceToggleRow(
                 title: L10n.prefsScrollingCaptureAutoTitle,
@@ -169,6 +187,8 @@ struct ScreenshotPreferencesView: View {
             )
 
             if settings.scrollingCapture.autoScrollEnabled {
+                PreferenceGroupDivider()
+
                 pickerRow(
                     title: L10n.prefsScrollingCaptureSpeedTitle,
                     subtitle: L10n.prefsScrollingCaptureSpeedSubtitle,
@@ -178,11 +198,11 @@ struct ScreenshotPreferencesView: View {
                 ) { $0.displayName }
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var shortcutsPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             PreferenceHotkeyRecorderRow(
                 title: L10n.prefsScreenshotRegionHotkeyTitle,
                 subtitle: L10n.prefsScreenshotRegionHotkeySubtitle,
@@ -194,6 +214,8 @@ struct ScreenshotPreferencesView: View {
                 settings.regionHotkeyKeyCode = keyCode
                 settings.regionHotkeyModifiers = modifiers
             }
+
+            PreferenceGroupDivider()
 
             PreferenceHotkeyRecorderRow(
                 title: L10n.prefsScreenshotEditHotkeyTitle,
@@ -207,6 +229,8 @@ struct ScreenshotPreferencesView: View {
                 settings.editHotkeyModifiers = modifiers
             }
 
+            PreferenceGroupDivider()
+
             PreferenceHotkeyRecorderRow(
                 title: L10n.prefsScreenshotScrollingHotkeyTitle,
                 subtitle: L10n.prefsScreenshotScrollingHotkeySubtitle,
@@ -218,6 +242,8 @@ struct ScreenshotPreferencesView: View {
                 settings.scrollingHotkeyKeyCode = keyCode
                 settings.scrollingHotkeyModifiers = modifiers
             }
+
+            PreferenceGroupDivider()
 
             PreferenceHotkeyRecorderRow(
                 title: L10n.prefsScreenshotWindowHotkeyTitle,
@@ -231,6 +257,8 @@ struct ScreenshotPreferencesView: View {
                 settings.windowHotkeyModifiers = modifiers
             }
 
+            PreferenceGroupDivider()
+
             PreferenceHotkeyRecorderRow(
                 title: L10n.prefsScreenshotDisplayHotkeyTitle,
                 subtitle: L10n.prefsScreenshotDisplayHotkeySubtitle,
@@ -243,12 +271,14 @@ struct ScreenshotPreferencesView: View {
                 settings.displayHotkeyModifiers = modifiers
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var ocrPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             ocrLanguagesRow
+
+            PreferenceGroupDivider()
 
             PreferenceToggleRow(
                 title: L10n.prefsScreenshotOCRIndexTitle,
@@ -258,11 +288,11 @@ struct ScreenshotPreferencesView: View {
                 isOn: $settings.automaticallyIndexOCRText
             )
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var historyPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             pickerRow(
                 title: L10n.prefsScreenshotHistoryLimitTitle,
                 subtitle: L10n.prefsScreenshotHistoryLimitSubtitle,
@@ -270,6 +300,8 @@ struct ScreenshotPreferencesView: View {
                 selection: $settings.historyLimit,
                 options: [25, 50, 100, 200, 500]
             ) { String(format: L10n.prefsScreenshotHistoryLimitValue, $0) }
+
+            PreferenceGroupDivider()
 
             pickerRow(
                 title: L10n.prefsScreenshotRetentionDaysTitle,
@@ -283,6 +315,8 @@ struct ScreenshotPreferencesView: View {
                     : String(format: L10n.prefsScreenshotRetentionDaysValue, $0)
             }
 
+            PreferenceGroupDivider()
+
             pickerRow(
                 title: L10n.prefsScreenshotStorageLimitTitle,
                 subtitle: L10n.prefsScreenshotStorageLimitSubtitle,
@@ -295,7 +329,7 @@ struct ScreenshotPreferencesView: View {
                     : String(format: L10n.prefsScreenshotStorageLimitValue, $0)
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var sliderRow: some View {
@@ -484,12 +518,6 @@ struct ScreenshotPreferencesView: View {
 
 private extension View {
     func screenshotPreferenceRow(palette: ThemePalette) -> some View {
-        padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(palette.surfaceStroke, lineWidth: 1)
-            )
+        preferencePanelRow(palette: palette)
     }
 }

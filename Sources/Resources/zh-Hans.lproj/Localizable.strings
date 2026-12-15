@@ -266,10 +266,19 @@
 "prefs.about.version" = "版本";
 "prefs.about.build" = "构建";
 "prefs.about.development" = "开发构建";
-"prefs.about.privacy" = "剪贴板隐私";
-"prefs.about.privacy.subtitle" = "剪贴板历史仅保存在本机，且你可以随时关闭该功能。";
+"prefs.about.tagline" = "轻量、原生的 macOS 效率工具箱";
+"prefs.about.voice.edition" = "语音版";
+"prefs.about.version.copied" = "已复制";
+"prefs.about.version.copy.help" = "点击复制版本与系统信息";
+"prefs.about.privacy" = "隐私与本地存储";
+"prefs.about.privacy.subtitle" = "剪贴板与历史记录仅保存在本机，密钥由系统钥匙串保护，且可随时关闭。";
 "prefs.about.repo" = "项目仓库";
 "prefs.about.open.repo" = "在 GitHub 打开";
+"prefs.about.releases" = "版本更新与反馈";
+"prefs.about.releases.subtitle" = "查看最新更新日志，或在 GitHub 提交问题反馈。";
+"prefs.about.open.releases" = "更新日志";
+"prefs.about.open.issues" = "反馈问题";
+"prefs.about.footer" = "原生 Swift & SwiftUI 构建 · 支持 macOS 15+";
 
 "quit.meow" = "退出 Meow";
 

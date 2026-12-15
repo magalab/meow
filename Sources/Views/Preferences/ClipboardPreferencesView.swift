@@ -27,47 +27,56 @@ struct ClipboardPreferencesView: View {
             )
 
             if settings.clipboardHistoryEnabled {
-                PreferenceToggleRow(
-                    title: L10n.prefsClipboardImagePreviewTitle,
-                    subtitle: L10n.prefsClipboardImagePreviewSubtitle,
-                    symbol: "photo.on.rectangle",
-                    theme: theme,
-                    isOn: $settings.clipboardShowImagePreviews
-                )
+                PreferenceCardGroup(theme: theme) {
+                    PreferenceToggleRow(
+                        title: L10n.prefsClipboardImagePreviewTitle,
+                        subtitle: L10n.prefsClipboardImagePreviewSubtitle,
+                        symbol: "photo.on.rectangle",
+                        theme: theme,
+                        isOn: $settings.clipboardShowImagePreviews
+                    )
 
-                pickerRow(
-                    title: L10n.prefsClipboardRetentionTitle,
-                    subtitle: L10n.prefsClipboardRetentionSubtitle,
-                    symbol: "calendar.badge.clock"
-                ) {
-                    Picker("", selection: $settings.clipboardRetention) {
-                        ForEach(ClipboardRetention.allCases) { option in
-                            Text(option.displayName).tag(option)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 150)
-                }
+                    PreferenceGroupDivider()
 
-                pickerRow(
-                    title: L10n.prefsClipboardStorageLimitTitle,
-                    subtitle: L10n.prefsClipboardStorageLimitSubtitle,
-                    symbol: "externaldrive"
-                ) {
-                    Picker("", selection: $settings.clipboardImageStorageLimitMB) {
-                        ForEach([128, 256, 512, 1024, 2048], id: \.self) { value in
-                            Text(ByteCountFormatter.string(
-                                fromByteCount: Int64(value) * 1_024 * 1_024,
-                                countStyle: .file
-                            )).tag(value)
+                    pickerRow(
+                        title: L10n.prefsClipboardRetentionTitle,
+                        subtitle: L10n.prefsClipboardRetentionSubtitle,
+                        symbol: "calendar.badge.clock"
+                    ) {
+                        Picker("", selection: $settings.clipboardRetention) {
+                            ForEach(ClipboardRetention.allCases) { option in
+                                Text(option.displayName).tag(option)
+                            }
                         }
+                        .labelsHidden()
+                        .frame(width: 150)
                     }
-                    .labelsHidden()
-                    .frame(width: 150)
+
+                    PreferenceGroupDivider()
+
+                    pickerRow(
+                        title: L10n.prefsClipboardStorageLimitTitle,
+                        subtitle: L10n.prefsClipboardStorageLimitSubtitle,
+                        symbol: "externaldrive"
+                    ) {
+                        Picker("", selection: $settings.clipboardImageStorageLimitMB) {
+                            ForEach([128, 256, 512, 1024, 2048], id: \.self) { value in
+                                Text(ByteCountFormatter.string(
+                                    fromByteCount: Int64(value) * 1_024 * 1_024,
+                                    countStyle: .file
+                                )).tag(value)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 150)
+                    }
+
+                    PreferenceGroupDivider()
+
+                    storageActions
                 }
 
                 excludedApplications
-                storageActions
             }
         }
         .animation(.snappy(duration: 0.2), value: settings.clipboardHistoryEnabled)
@@ -183,13 +192,7 @@ struct ClipboardPreferencesView: View {
             .buttonStyle(.bordered)
             .controlSize(.small)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 
     private func pickerRow<Content: View>(
@@ -210,13 +213,7 @@ struct ClipboardPreferencesView: View {
             Spacer()
             content()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 
     private func preferenceIcon(_ symbol: String) -> some View {

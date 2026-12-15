@@ -106,20 +106,6 @@ private enum GeneralPreferencePage: String, CaseIterable, Identifiable {
     }
 }
 
-private enum RecordingPreferencePage: String, CaseIterable, Identifiable {
-    case recording
-    case keystrokes
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .recording: return L10n.prefsSectionRecording
-        case .keystrokes: return L10n.prefsSectionKeyboard
-        }
-    }
-}
-
 @MainActor
 final class PreferencesNavigationState: ObservableObject {
     @Published var selectedSection: PreferenceSection = .general
@@ -151,7 +137,7 @@ struct PreferencesView: View {
     @ObservedObject private var lang = LanguageManager.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedGeneralPage = GeneralPreferencePage.basics
-    @State private var selectedRecordingPage = RecordingPreferencePage.recording
+    @State private var selectedRecordingPage = RecordingPreferencePage.videoAudio
 
     private var palette: ThemePalette {
         MeowTheme.palette(theme: viewModel.settings.theme, scheme: colorScheme)
@@ -471,25 +457,14 @@ struct PreferencesView: View {
     }
 
     private var recordingPreferencesSection: some View {
-        VStack(spacing: 12) {
-            Picker("", selection: $selectedRecordingPage) {
-                ForEach(RecordingPreferencePage.allCases) { page in
-                    Text(page.title).tag(page)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            switch selectedRecordingPage {
-            case .recording:
-                RecordingPreferencesView(
-                    theme: viewModel.settings.theme,
-                    settings: Binding(
-                        get: { viewModel.settings.recording },
-                        set: { viewModel.settings.recording = $0 }
-                    )
-                )
-                openHistoryFooterButton(tab: .recordings)
-            case .keystrokes:
+        RecordingPreferencesView(
+            theme: viewModel.settings.theme,
+            settings: Binding(
+                get: { viewModel.settings.recording },
+                set: { viewModel.settings.recording = $0 }
+            ),
+            selectedPage: $selectedRecordingPage,
+            keystrokeContent: {
                 PreferenceKeystrokeVisualizerSection(
                     theme: viewModel.settings.theme,
                     visualizerService: getKeystrokeVisualizerService(),
@@ -528,9 +503,11 @@ struct PreferencesView: View {
                         set: { viewModel.settings.keystrokeVisualizerOverlayPoint = $0 }
                     )
                 )
+            },
+            footerContent: {
+                openHistoryFooterButton(tab: .recordings)
             }
-        }
-        .animation(.snappy(duration: 0.2), value: selectedRecordingPage)
+        )
     }
 
     private var generalPreferencesSection: some View {
@@ -560,21 +537,25 @@ struct PreferencesView: View {
         VStack(alignment: .leading, spacing: 10) {
             preferenceGroupTitle(L10n.prefsGeneralGroupApp)
 
-            PreferenceToggleRow(
-                title: L10n.prefsAutoLaunchTitle,
-                subtitle: L10n.prefsAutoLaunchSubtitle,
-                symbol: "power.circle",
-                theme: viewModel.settings.theme,
-                isOn: animatedBinding(for: \.autoLaunch)
-            )
-
-            PreferenceLanguageRow(
-                theme: viewModel.settings.theme,
-                language: Binding(
-                    get: { viewModel.settings.language },
-                    set: { viewModel.settings.language = $0 }
+            PreferenceCardGroup(theme: viewModel.settings.theme) {
+                PreferenceToggleRow(
+                    title: L10n.prefsAutoLaunchTitle,
+                    subtitle: L10n.prefsAutoLaunchSubtitle,
+                    symbol: "power.circle",
+                    theme: viewModel.settings.theme,
+                    isOn: animatedBinding(for: \.autoLaunch)
                 )
-            )
+
+                PreferenceGroupDivider()
+
+                PreferenceLanguageRow(
+                    theme: viewModel.settings.theme,
+                    language: Binding(
+                        get: { viewModel.settings.language },
+                        set: { viewModel.settings.language = $0 }
+                    )
+                )
+            }
 
             preferenceGroupTitle(L10n.prefsGeneralGroupKeepAwake)
                 .padding(.top, 6)
@@ -600,43 +581,53 @@ struct PreferencesView: View {
     }
 
     private var generalDockPage: some View {
-        VStack(spacing: 10) {
-            PreferenceDockIconPreview(
-                theme: viewModel.settings.theme,
-                style: viewModel.settings.dockIconStyle
-            )
-
-            PreferenceDockIconStyleRow(
-                theme: viewModel.settings.theme,
-                style: Binding(
-                    get: { viewModel.settings.dockIconStyle },
-                    set: { viewModel.settings.dockIconStyle = $0 }
+        VStack(spacing: 12) {
+            PreferenceCardGroup(theme: viewModel.settings.theme) {
+                PreferenceDockIconPreview(
+                    theme: viewModel.settings.theme,
+                    style: viewModel.settings.dockIconStyle
                 )
-            )
 
-            PreferenceToggleRow(
-                title: L10n.prefsDockTitle,
-                subtitle: L10n.prefsDockSubtitle,
-                symbol: "dock.rectangle",
-                theme: viewModel.settings.theme,
-                isOn: animatedBinding(for: \.showDockIcon)
-            )
+                PreferenceGroupDivider(leadingInset: 14)
 
-            PreferenceToggleRow(
-                title: L10n.prefsMenuBarTitle,
-                subtitle: L10n.prefsMenuBarSubtitle,
-                symbol: "menubar.rectangle",
-                theme: viewModel.settings.theme,
-                isOn: animatedBinding(for: \.showStatusItem)
-            )
-
-            PreferenceDateIconRow(
-                theme: viewModel.settings.theme,
-                style: Binding(
-                    get: { viewModel.settings.dateIconStyle },
-                    set: { viewModel.settings.dateIconStyle = $0 }
+                PreferenceDockIconStyleRow(
+                    theme: viewModel.settings.theme,
+                    style: Binding(
+                        get: { viewModel.settings.dockIconStyle },
+                        set: { viewModel.settings.dockIconStyle = $0 }
+                    )
                 )
-            )
+            }
+
+            PreferenceCardGroup(theme: viewModel.settings.theme) {
+                PreferenceToggleRow(
+                    title: L10n.prefsDockTitle,
+                    subtitle: L10n.prefsDockSubtitle,
+                    symbol: "dock.rectangle",
+                    theme: viewModel.settings.theme,
+                    isOn: animatedBinding(for: \.showDockIcon)
+                )
+
+                PreferenceGroupDivider()
+
+                PreferenceToggleRow(
+                    title: L10n.prefsMenuBarTitle,
+                    subtitle: L10n.prefsMenuBarSubtitle,
+                    symbol: "menubar.rectangle",
+                    theme: viewModel.settings.theme,
+                    isOn: animatedBinding(for: \.showStatusItem)
+                )
+
+                PreferenceGroupDivider()
+
+                PreferenceDateIconRow(
+                    theme: viewModel.settings.theme,
+                    style: Binding(
+                        get: { viewModel.settings.dateIconStyle },
+                        set: { viewModel.settings.dateIconStyle = $0 }
+                    )
+                )
+            }
         }
     }
 
@@ -653,26 +644,56 @@ struct PreferencesView: View {
 
     private var generalShortcutsPage: some View {
         VStack(spacing: 10) {
-            PreferenceHotkeyRecorderRow(
-                title: L10n.prefsHotkeyTitle,
-                subtitle: L10n.prefsHotkeySubtitle,
-                symbol: "keyboard",
-                theme: viewModel.settings.theme,
-                keyCode: viewModel.settings.hotkeyKeyCode,
-                modifiers: viewModel.settings.hotkeyModifiers
-            ) { keyCode, modifiers in
-                viewModel.updateLauncherHotkey(keyCode: keyCode, modifiers: modifiers)
-            }
+            PreferenceCardGroup(theme: viewModel.settings.theme) {
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.prefsHotkeyTitle,
+                    subtitle: L10n.prefsHotkeySubtitle,
+                    symbol: "keyboard",
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.hotkeyKeyCode,
+                    modifiers: viewModel.settings.hotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateLauncherHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
 
-            PreferenceHotkeyRecorderRow(
-                title: L10n.prefsFinderHotkeyTitle,
-                subtitle: L10n.prefsFinderHotkeySubtitle,
-                symbol: "folder",
-                theme: viewModel.settings.theme,
-                keyCode: viewModel.settings.finderHotkeyKeyCode,
-                modifiers: viewModel.settings.finderHotkeyModifiers
-            ) { keyCode, modifiers in
-                viewModel.updateFinderHotkey(keyCode: keyCode, modifiers: modifiers)
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.prefsFinderHotkeyTitle,
+                    subtitle: L10n.prefsFinderHotkeySubtitle,
+                    symbol: "folder",
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.finderHotkeyKeyCode,
+                    modifiers: viewModel.settings.finderHotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateFinderHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
+
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.prefsTranslateHotkeyTitle,
+                    subtitle: L10n.prefsTranslateHotkeySubtitle,
+                    symbol: "translate",
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.translateHotkeyKeyCode,
+                    modifiers: viewModel.settings.translateHotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateTranslateHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
+
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.prefsTextActionsHotkeyTitle,
+                    subtitle: L10n.prefsTextActionsHotkeySubtitle,
+                    symbol: TextActionsVisuals.symbol,
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.textActionsHotkeyKeyCode,
+                    modifiers: viewModel.settings.textActionsHotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateTextActionsHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
             }
 
             if let finderHotkeyRegistrationError = viewModel.finderHotkeyRegistrationError {
@@ -681,28 +702,6 @@ struct PreferencesView: View {
                     .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
-            }
-
-            PreferenceHotkeyRecorderRow(
-                title: L10n.prefsTranslateHotkeyTitle,
-                subtitle: L10n.prefsTranslateHotkeySubtitle,
-                symbol: "translate",
-                theme: viewModel.settings.theme,
-                keyCode: viewModel.settings.translateHotkeyKeyCode,
-                modifiers: viewModel.settings.translateHotkeyModifiers
-            ) { keyCode, modifiers in
-                viewModel.updateTranslateHotkey(keyCode: keyCode, modifiers: modifiers)
-            }
-
-            PreferenceHotkeyRecorderRow(
-                title: L10n.prefsTextActionsHotkeyTitle,
-                subtitle: L10n.prefsTextActionsHotkeySubtitle,
-                symbol: TextActionsVisuals.symbol,
-                theme: viewModel.settings.theme,
-                keyCode: viewModel.settings.textActionsHotkeyKeyCode,
-                modifiers: viewModel.settings.textActionsHotkeyModifiers
-            ) { keyCode, modifiers in
-                viewModel.updateTextActionsHotkey(keyCode: keyCode, modifiers: modifiers)
             }
         }
     }
@@ -717,106 +716,6 @@ struct PreferencesView: View {
                     viewModel.settings[keyPath: keyPath] = newValue
                 }
             }
-        )
-    }
-}
-
-private struct PreferenceAboutSectionView: View {
-    let theme: AppTheme
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var appName: String {
-        if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, !name.isEmpty {
-            return name
-        }
-        #if MEOW_VOICE
-        return "Miao"
-        #else
-        return "Meow"
-        #endif
-    }
-
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-"
-    }
-
-    private var build: String {
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "-"
-    }
-
-    private var palette: ThemePalette {
-        MeowTheme.palette(theme: theme, scheme: colorScheme)
-    }
-
-    var body: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 8) {
-                Group {
-                    if let icon = NSImage(named: NSImage.applicationIconName) {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .interpolation(.high)
-                            .scaledToFit()
-                    } else {
-                        Image(systemName: "pawprint.fill")
-                            .resizable()
-                            .scaledToFit()
-                            .padding(14)
-                            .foregroundStyle(palette.preferencesAccent)
-                            .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                }
-                .frame(width: 68, height: 68)
-                .accessibilityHidden(true)
-
-                Text(appName)
-                    .font(.system(size: 25, weight: .bold, design: .rounded))
-                Text(version == "-"
-                     ? L10n.prefsAboutDevelopment
-                     : "\(L10n.prefsAboutVersion) \(version) · \(L10n.prefsAboutBuild) \(build)")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-
-            Divider()
-
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 16))
-                    .foregroundStyle(palette.preferencesAccent)
-                    .frame(width: 20)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L10n.prefsAboutPrivacy)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    Text(L10n.prefsAboutPrivacySubtitle)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-
-            HStack {
-                Text(L10n.prefsAboutRepo)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                Spacer()
-                Button(L10n.prefsAboutOpenRepo) {
-                    if let url = URL(string: "https://github.com/magalab/meow") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-            }
-        }
-        .frame(maxWidth: 540)
-        .padding(24)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
         )
     }
 }

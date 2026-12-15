@@ -22,16 +22,99 @@ struct WhiteboardPreferencesView: View {
             )
 
             if settings.enabled {
-                PreferenceHotkeyRecorderRow(
-                    title: L10n.whiteboardHotkeyTitle,
-                    subtitle: L10n.whiteboardHotkeySubtitle,
-                    symbol: "keyboard",
-                    theme: theme,
-                    keyCode: settings.hotkeyKeyCode,
-                    modifiers: settings.hotkeyModifiers
-                ) { keyCode, modifiers in
-                    settings.hotkeyKeyCode = keyCode
-                    settings.hotkeyModifiers = modifiers
+                PreferenceCardGroup(theme: theme) {
+                    PreferenceHotkeyRecorderRow(
+                        title: L10n.whiteboardHotkeyTitle,
+                        subtitle: L10n.whiteboardHotkeySubtitle,
+                        symbol: "keyboard",
+                        theme: theme,
+                        keyCode: settings.hotkeyKeyCode,
+                        modifiers: settings.hotkeyModifiers
+                    ) { keyCode, modifiers in
+                        settings.hotkeyKeyCode = keyCode
+                        settings.hotkeyModifiers = modifiers
+                    }
+
+                    PreferenceGroupDivider()
+
+                    pickerRow(
+                        title: L10n.whiteboardIdleTitle,
+                        subtitle: L10n.whiteboardIdleSubtitle,
+                        symbol: "eye",
+                        selection: $settings.idleVisibility,
+                        options: [WhiteboardIdleVisibility.hidden, .visible]
+                    ) { value in
+                        value == .hidden ? L10n.whiteboardIdleHidden : L10n.whiteboardIdleVisible
+                    }
+
+                    PreferenceGroupDivider()
+
+                    pickerRow(
+                        title: L10n.whiteboardSurfaceTitle,
+                        subtitle: L10n.whiteboardSurfaceSubtitle,
+                        symbol: "rectangle.fill",
+                        selection: $settings.surfaceStyle,
+                        options: WhiteboardSurfaceStyle.allCases
+                    ) { value in
+                        switch value {
+                        case .transparent: return L10n.whiteboardSurfaceTransparent
+                        case .paper: return L10n.whiteboardSurfacePaper
+                        }
+                    }
+
+                    PreferenceGroupDivider()
+
+                    pickerRow(
+                        title: L10n.whiteboardGuideTitle,
+                        subtitle: L10n.whiteboardGuideSubtitle,
+                        symbol: "circle.grid.3x3",
+                        selection: $settings.guideStyle,
+                        options: WhiteboardGuideStyle.allCases
+                    ) { value in
+                        switch value {
+                        case .none: return L10n.whiteboardGuideNone
+                        case .dots: return L10n.whiteboardGuideDots
+                        case .grid: return L10n.whiteboardGuideGrid
+                        }
+                    }
+
+                    PreferenceGroupDivider()
+
+                    pickerRow(
+                        title: L10n.whiteboardOutputBackgroundTitle,
+                        subtitle: L10n.whiteboardOutputBackgroundSubtitle,
+                        symbol: "square.and.arrow.up",
+                        selection: $settings.outputBackgroundStyle,
+                        options: WhiteboardOutputBackgroundStyle.allCases
+                    ) { value in
+                        switch value {
+                        case .transparent: return L10n.whiteboardOutputBackgroundTransparent
+                        case .paper: return L10n.whiteboardOutputBackgroundPaper
+                        }
+                    }
+
+                    PreferenceGroupDivider()
+
+                    PreferenceToggleRow(
+                        title: L10n.whiteboardCaptureTitle,
+                        subtitle: L10n.whiteboardCaptureSubtitle,
+                        symbol: "camera.viewfinder",
+                        theme: theme,
+                        isOn: $settings.includeInCaptures
+                    )
+
+                    PreferenceGroupDivider()
+
+                    opacityRow
+
+                    PreferenceGroupDivider()
+
+                    PreferenceInfoRow(
+                        title: L10n.whiteboardScopeTitle,
+                        subtitle: L10n.whiteboardScopeSubtitle,
+                        symbol: "display",
+                        theme: theme
+                    )
                 }
 
                 if let hotkeyRegistrationError {
@@ -41,73 +124,6 @@ struct WhiteboardPreferencesView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                 }
-
-                pickerRow(
-                    title: L10n.whiteboardIdleTitle,
-                    subtitle: L10n.whiteboardIdleSubtitle,
-                    symbol: "eye",
-                    selection: $settings.idleVisibility,
-                    options: [WhiteboardIdleVisibility.hidden, .visible]
-                ) { value in
-                    value == .hidden ? L10n.whiteboardIdleHidden : L10n.whiteboardIdleVisible
-                }
-
-                pickerRow(
-                    title: L10n.whiteboardSurfaceTitle,
-                    subtitle: L10n.whiteboardSurfaceSubtitle,
-                    symbol: "rectangle.fill",
-                    selection: $settings.surfaceStyle,
-                    options: WhiteboardSurfaceStyle.allCases
-                ) { value in
-                    switch value {
-                    case .transparent: return L10n.whiteboardSurfaceTransparent
-                    case .paper: return L10n.whiteboardSurfacePaper
-                    }
-                }
-
-                pickerRow(
-                    title: L10n.whiteboardGuideTitle,
-                    subtitle: L10n.whiteboardGuideSubtitle,
-                    symbol: "circle.grid.3x3",
-                    selection: $settings.guideStyle,
-                    options: WhiteboardGuideStyle.allCases
-                ) { value in
-                    switch value {
-                    case .none: return L10n.whiteboardGuideNone
-                    case .dots: return L10n.whiteboardGuideDots
-                    case .grid: return L10n.whiteboardGuideGrid
-                    }
-                }
-
-                pickerRow(
-                    title: L10n.whiteboardOutputBackgroundTitle,
-                    subtitle: L10n.whiteboardOutputBackgroundSubtitle,
-                    symbol: "square.and.arrow.up",
-                    selection: $settings.outputBackgroundStyle,
-                    options: WhiteboardOutputBackgroundStyle.allCases
-                ) { value in
-                    switch value {
-                    case .transparent: return L10n.whiteboardOutputBackgroundTransparent
-                    case .paper: return L10n.whiteboardOutputBackgroundPaper
-                    }
-                }
-
-                PreferenceToggleRow(
-                    title: L10n.whiteboardCaptureTitle,
-                    subtitle: L10n.whiteboardCaptureSubtitle,
-                    symbol: "camera.viewfinder",
-                    theme: theme,
-                    isOn: $settings.includeInCaptures
-                )
-
-                opacityRow
-
-                PreferenceInfoRow(
-                    title: L10n.whiteboardScopeTitle,
-                    subtitle: L10n.whiteboardScopeSubtitle,
-                    symbol: "display",
-                    theme: theme
-                )
             }
         }
         .animation(.snappy(duration: 0.22), value: settings.enabled)
@@ -137,13 +153,7 @@ struct WhiteboardPreferencesView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 42, alignment: .trailing)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 
     private func pickerRow<Value: Hashable>(
@@ -179,12 +189,6 @@ struct WhiteboardPreferencesView: View {
             .labelsHidden()
             .frame(width: 150)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }

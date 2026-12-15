@@ -266,10 +266,19 @@
 "prefs.about.version" = "Version";
 "prefs.about.build" = "Build";
 "prefs.about.development" = "Development Build";
-"prefs.about.privacy" = "Clipboard Privacy";
-"prefs.about.privacy.subtitle" = "Clipboard history stays local on your device and can be turned off anytime.";
+"prefs.about.tagline" = "Fast, native macOS utility launcher";
+"prefs.about.voice.edition" = "Voice Edition";
+"prefs.about.version.copied" = "Copied";
+"prefs.about.version.copy.help" = "Copy version and macOS info";
+"prefs.about.privacy" = "Privacy & Local Storage";
+"prefs.about.privacy.subtitle" = "Clipboard history stays local on your device, secrets stay in Keychain, and you can turn it off anytime.";
 "prefs.about.repo" = "Project Repository";
 "prefs.about.open.repo" = "Open on GitHub";
+"prefs.about.releases" = "Releases & Feedback";
+"prefs.about.releases.subtitle" = "View release notes or report an issue on GitHub.";
+"prefs.about.open.releases" = "Releases";
+"prefs.about.open.issues" = "Issues";
+"prefs.about.footer" = "Built natively with Swift & SwiftUI · macOS 15+";
 
 "quit.meow" = "Quit Meow";
 

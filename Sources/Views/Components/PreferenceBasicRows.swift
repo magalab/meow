@@ -38,13 +38,7 @@ struct PreferenceToggleRow: View {
                 .labelsHidden()
         }
         .toggleStyle(.switch)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }
 
@@ -78,13 +72,7 @@ struct PreferenceInfoRow: View {
 
             Spacer()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }
 
@@ -131,13 +119,7 @@ struct PreferenceHotkeyRecorderRow: View {
             .controlSize(.small)
             .tint(isRecording ? .orange : palette.preferencesAccent)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
         .onDisappear {
             stopRecording()
         }
@@ -234,13 +216,7 @@ struct PreferenceThemeRow: View {
             .labelsHidden()
             .frame(width: 150)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }
 
@@ -281,13 +257,7 @@ struct PreferenceDateIconRow: View {
             .labelsHidden()
             .frame(width: 150)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }
 
@@ -328,12 +298,6 @@ struct PreferenceLanguageRow: View {
             .labelsHidden()
             .frame(width: 150)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(palette.surfaceStroke, lineWidth: 1)
-        )
+        .preferencePanelRow(palette: palette)
     }
 }

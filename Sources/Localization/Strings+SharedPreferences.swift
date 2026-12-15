@@ -423,6 +423,22 @@ extension L10n {
         loc("prefs.about.development")
     }
 
+    static var prefsAboutTagline: String {
+        loc("prefs.about.tagline")
+    }
+
+    static var prefsAboutVoiceEdition: String {
+        loc("prefs.about.voice.edition")
+    }
+
+    static var prefsAboutVersionCopied: String {
+        loc("prefs.about.version.copied")
+    }
+
+    static var prefsAboutVersionCopyHelp: String {
+        loc("prefs.about.version.copy.help")
+    }
+
     static var prefsAboutPrivacy: String {
         loc("prefs.about.privacy")
     }
@@ -437,6 +453,26 @@ extension L10n {
 
     static var prefsAboutOpenRepo: String {
         loc("prefs.about.open.repo")
+    }
+
+    static var prefsAboutReleases: String {
+        loc("prefs.about.releases")
+    }
+
+    static var prefsAboutReleasesSubtitle: String {
+        loc("prefs.about.releases.subtitle")
+    }
+
+    static var prefsAboutOpenReleases: String {
+        loc("prefs.about.open.releases")
+    }
+
+    static var prefsAboutOpenIssues: String {
+        loc("prefs.about.open.issues")
+    }
+
+    static var prefsAboutFooter: String {
+        loc("prefs.about.footer")
     }
 
     static var quitMeow: String {

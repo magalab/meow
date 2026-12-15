@@ -2,12 +2,13 @@ import MeowRecording
 import AppKit
 import SwiftUI
 
-private enum RecordingPreferencePage: String, CaseIterable, Identifiable {
+enum RecordingPreferencePage: String, CaseIterable, Identifiable {
     case videoAudio
     case capture
     case output
     case shortcuts
     case history
+    case keystrokes
 
     var id: String {
         rawValue
@@ -20,15 +21,18 @@ private enum RecordingPreferencePage: String, CaseIterable, Identifiable {
         case .output: return L10n.prefsRecordingPageOutput
         case .shortcuts: return L10n.prefsRecordingPageShortcuts
         case .history: return L10n.prefsRecordingPageHistory
+        case .keystrokes: return L10n.prefsSectionKeyboard
         }
     }
 }
 
-struct RecordingPreferencesView: View {
+struct RecordingPreferencesView<KeystrokeContent: View, FooterContent: View>: View {
     let theme: AppTheme
     @Binding var settings: RecordingSettings
+    @Binding var selectedPage: RecordingPreferencePage
+    @ViewBuilder let keystrokeContent: () -> KeystrokeContent
+    @ViewBuilder let footerContent: () -> FooterContent
 
-    @State private var selectedPage = RecordingPreferencePage.videoAudio
     @Environment(\.colorScheme) private var colorScheme
 
     private var palette: ThemePalette {
@@ -40,35 +44,43 @@ struct RecordingPreferencesView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            PreferenceToggleRow(
-                title: L10n.prefsRecordingEnabledTitle,
-                subtitle: L10n.prefsRecordingEnabledSubtitle,
-                symbol: "record.circle",
-                theme: theme,
-                isOn: $settings.enabled
-            )
+        VStack(spacing: 12) {
+            Picker("", selection: $selectedPage) {
+                ForEach(RecordingPreferencePage.allCases) { page in
+                    Text(page.title).tag(page)
+                }
+            }
+            .pickerStyle(.segmented)
 
-            if settings.enabled {
-                Picker("", selection: $selectedPage) {
-                    ForEach(RecordingPreferencePage.allCases) { page in
-                        Text(page.title).tag(page)
+            if selectedPage == .keystrokes {
+                keystrokeContent()
+            } else {
+                PreferenceToggleRow(
+                    title: L10n.prefsRecordingEnabledTitle,
+                    subtitle: L10n.prefsRecordingEnabledSubtitle,
+                    symbol: "record.circle",
+                    theme: theme,
+                    isOn: $settings.enabled
+                )
+
+                if settings.enabled {
+                    switch selectedPage {
+                    case .videoAudio:
+                        videoAudioPage
+                    case .capture:
+                        capturePage
+                    case .output:
+                        outputPage
+                    case .shortcuts:
+                        shortcutsPage
+                    case .history:
+                        historyPage
+                    case .keystrokes:
+                        EmptyView()
                     }
                 }
-                .pickerStyle(.segmented)
 
-                switch selectedPage {
-                case .videoAudio:
-                    videoAudioPage
-                case .capture:
-                    capturePage
-                case .output:
-                    outputPage
-                case .shortcuts:
-                    shortcutsPage
-                case .history:
-                    historyPage
-                }
+                footerContent()
             }
         }
         .animation(.snappy(duration: 0.22), value: settings.enabled)
@@ -101,7 +113,7 @@ struct RecordingPreferencesView: View {
     }
 
     private var videoAudioPage: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
             if settings.videoFormat == .mov || settings.audioMode == .systemAndMicrophone {
                 infoRow(
                     L10n.prefsRecordingMovRequiredTitle,
@@ -110,76 +122,91 @@ struct RecordingPreferencesView: View {
                 )
             }
 
-            pickerRow(
-                title: L10n.prefsRecordingFormatTitle,
-                subtitle: L10n.prefsRecordingFormatSubtitle,
-                symbol: "film",
-                selection: $settings.videoFormat,
-                options: RecordingVideoFormat.allCases
-            ) { $0.rawValue.uppercased() }
+            PreferenceCardGroup(theme: theme) {
+                pickerRow(
+                    title: L10n.prefsRecordingFormatTitle,
+                    subtitle: L10n.prefsRecordingFormatSubtitle,
+                    symbol: "film",
+                    selection: $settings.videoFormat,
+                    options: RecordingVideoFormat.allCases
+                ) { $0.rawValue.uppercased() }
 
-            pickerRow(
-                title: L10n.prefsRecordingCodecTitle,
-                subtitle: L10n.prefsRecordingCodecSubtitle,
-                symbol: "cpu",
-                selection: $settings.videoCodec,
-                options: availableCodecs
-            ) { codecName($0) }
+                PreferenceGroupDivider()
 
-            if !capabilities.supportsHEVCWithAlpha {
-                infoRow(
-                    L10n.prefsRecordingAlphaUnavailableTitle,
-                    L10n.prefsRecordingAlphaUnavailableSubtitle,
-                    "rectangle.on.rectangle.slash"
-                )
+                pickerRow(
+                    title: L10n.prefsRecordingCodecTitle,
+                    subtitle: L10n.prefsRecordingCodecSubtitle,
+                    symbol: "cpu",
+                    selection: $settings.videoCodec,
+                    options: availableCodecs
+                ) { codecName($0) }
+
+                if !capabilities.supportsHEVCWithAlpha {
+                    PreferenceGroupDivider()
+                    infoRow(
+                        L10n.prefsRecordingAlphaUnavailableTitle,
+                        L10n.prefsRecordingAlphaUnavailableSubtitle,
+                        "rectangle.on.rectangle.slash"
+                    )
+                }
+
+                PreferenceGroupDivider()
+
+                pickerRow(
+                    title: L10n.prefsRecordingQualityTitle,
+                    subtitle: L10n.prefsRecordingQualitySubtitle,
+                    symbol: "slider.horizontal.3",
+                    selection: $settings.quality,
+                    options: RecordingQuality.allCases
+                ) { qualityName($0) }
+
+                PreferenceGroupDivider()
+
+                pickerRow(
+                    title: L10n.prefsRecordingFrameRateTitle,
+                    subtitle: L10n.prefsRecordingFrameRateSubtitle,
+                    symbol: "speedometer",
+                    selection: $settings.frameRate,
+                    options: [24, 30, 60]
+                ) { "\($0) FPS" }
             }
 
-            pickerRow(
-                title: L10n.prefsRecordingQualityTitle,
-                subtitle: L10n.prefsRecordingQualitySubtitle,
-                symbol: "slider.horizontal.3",
-                selection: $settings.quality,
-                options: RecordingQuality.allCases
-            ) { qualityName($0) }
+            PreferenceCardGroup(theme: theme) {
+                pickerRow(
+                    title: L10n.prefsRecordingAudioTitle,
+                    subtitle: L10n.prefsRecordingAudioSubtitle,
+                    symbol: "waveform",
+                    selection: $settings.audioMode,
+                    options: RecordingAudioMode.allCases
+                ) { audioName($0) }
 
-            pickerRow(
-                title: L10n.prefsRecordingFrameRateTitle,
-                subtitle: L10n.prefsRecordingFrameRateSubtitle,
-                symbol: "speedometer",
-                selection: $settings.frameRate,
-                options: [24, 30, 60]
-            ) { "\($0) FPS" }
+                if settings.audioMode.capturesMicrophone {
+                    PreferenceGroupDivider()
+                    microphoneRow
+                }
 
-            pickerRow(
-                title: L10n.prefsRecordingAudioTitle,
-                subtitle: L10n.prefsRecordingAudioSubtitle,
-                symbol: "waveform",
-                selection: $settings.audioMode,
-                options: RecordingAudioMode.allCases
-            ) { audioName($0) }
+                PreferenceGroupDivider()
 
-            if settings.audioMode.capturesMicrophone {
-                microphoneRow
-            }
+                pickerRow(
+                    title: L10n.prefsRecordingAudioFormatTitle,
+                    subtitle: L10n.prefsRecordingAudioFormatSubtitle,
+                    symbol: "waveform.badge.plus",
+                    selection: $settings.audioFormat,
+                    options: RecordingAudioFormat.allCases
+                ) { $0.rawValue.uppercased() }
 
-            pickerRow(
-                title: L10n.prefsRecordingAudioFormatTitle,
-                subtitle: L10n.prefsRecordingAudioFormatSubtitle,
-                symbol: "waveform.badge.plus",
-                selection: $settings.audioFormat,
-                options: RecordingAudioFormat.allCases
-            ) { $0.rawValue.uppercased() }
-
-            if settings.audioMode == .systemAndMicrophone {
-                toggle(
-                    L10n.prefsRecordingSeparateTracksTitle,
-                    L10n.prefsRecordingSeparateTracksSubtitle,
-                    "timeline.selection",
-                    $settings.keepAudioTracksSeparate
-                )
+                if settings.audioMode == .systemAndMicrophone {
+                    PreferenceGroupDivider()
+                    toggle(
+                        L10n.prefsRecordingSeparateTracksTitle,
+                        L10n.prefsRecordingSeparateTracksSubtitle,
+                        "timeline.selection",
+                        $settings.keepAudioTracksSeparate
+                    )
+                }
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var capturePage: some View {
@@ -253,16 +280,18 @@ struct RecordingPreferencesView: View {
     }
 
     private var outputPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             toggle(L10n.prefsRecordingPreviewTitle, L10n.prefsRecordingPreviewSubtitle, "play.rectangle", $settings.showPreview)
+            PreferenceGroupDivider()
             directoryRow
+            PreferenceGroupDivider()
             fileNameRow
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var shortcutsPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             hotkey(
                 L10n.prefsRecordingDisplayHotkeyTitle,
                 L10n.prefsRecordingDisplayHotkeySubtitle,
@@ -273,6 +302,7 @@ struct RecordingPreferencesView: View {
                 settings.displayHotkeyKeyCode = $0
                 settings.displayHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingRegionHotkeyTitle,
                 L10n.prefsRecordingRegionHotkeySubtitle,
@@ -283,6 +313,7 @@ struct RecordingPreferencesView: View {
                 settings.regionHotkeyKeyCode = $0
                 settings.regionHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingWindowHotkeyTitle,
                 L10n.prefsRecordingWindowHotkeySubtitle,
@@ -293,6 +324,7 @@ struct RecordingPreferencesView: View {
                 settings.windowHotkeyKeyCode = $0
                 settings.windowHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingPauseHotkeyTitle,
                 L10n.prefsRecordingPauseHotkeySubtitle,
@@ -303,6 +335,7 @@ struct RecordingPreferencesView: View {
                 settings.pauseHotkeyKeyCode = $0
                 settings.pauseHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingStopHotkeyTitle,
                 L10n.prefsRecordingStopHotkeySubtitle,
@@ -313,6 +346,7 @@ struct RecordingPreferencesView: View {
                 settings.stopHotkeyKeyCode = $0
                 settings.stopHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingFrameHotkeyTitle,
                 L10n.prefsRecordingFrameHotkeySubtitle,
@@ -323,6 +357,7 @@ struct RecordingPreferencesView: View {
                 settings.frameHotkeyKeyCode = $0
                 settings.frameHotkeyModifiers = $1
             }
+            PreferenceGroupDivider()
             hotkey(
                 L10n.prefsRecordingMagnifierHotkeyTitle,
                 L10n.prefsRecordingMagnifierHotkeySubtitle,
@@ -334,11 +369,11 @@ struct RecordingPreferencesView: View {
                 settings.magnifierHotkeyModifiers = $1
             }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var historyPage: some View {
-        VStack(spacing: 10) {
+        PreferenceCardGroup(theme: theme) {
             pickerRow(
                 title: L10n.prefsRecordingHistoryLimitTitle,
                 subtitle: L10n.prefsRecordingHistoryLimitSubtitle,
@@ -346,6 +381,7 @@ struct RecordingPreferencesView: View {
                 selection: $settings.historyLimit,
                 options: [25, 50, 100, 200, 500]
             ) { "\($0)" }
+            PreferenceGroupDivider()
             pickerRow(
                 title: L10n.prefsRecordingRetentionTitle,
                 subtitle: L10n.prefsRecordingRetentionSubtitle,
@@ -353,6 +389,7 @@ struct RecordingPreferencesView: View {
                 selection: $settings.retentionDays,
                 options: [0, 7, 30, 90, 365]
             ) { $0 == 0 ? L10n.recordingUnlimited : String(format: L10n.recordingDays, $0) }
+            PreferenceGroupDivider()
             pickerRow(
                 title: L10n.prefsRecordingStorageTitle,
                 subtitle: L10n.prefsRecordingStorageSubtitle,
@@ -361,7 +398,7 @@ struct RecordingPreferencesView: View {
                 options: [0, 1_024, 5_120, 10_240, 51_200]
             ) { $0 == 0 ? L10n.recordingUnlimited : "\($0) MB" }
         }
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(.opacity)
     }
 
     private var cameraRow: some View {
@@ -580,13 +617,10 @@ struct RecordingPreferencesView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(palette.preferencesAccent)
                 .frame(width: 30, height: 30)
-                .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9))
+                .background(palette.iconChipBackground, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             content()
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(palette.surfaceStroke))
+        .preferencePanelRow(palette: palette)
     }
 
     private func chooseDirectory() {
