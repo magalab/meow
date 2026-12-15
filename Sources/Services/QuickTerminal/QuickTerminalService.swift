@@ -53,7 +53,9 @@ final class QuickTerminalService: NSObject {
             )
             let created = QuickTerminalSession(
                 initialDirectory: initialDir,
+                fontName: settings.fontName,
                 fontSize: settings.fontSize,
+                enableLigatures: settings.enableLigatures,
                 theme: theme,
                 colorScheme: ColorSchemeMode.current
             )
@@ -149,6 +151,8 @@ final class QuickTerminalService: NSObject {
         let styleChanged = currentSettings.presentationStyle != settings.presentationStyle
         let themeChanged = currentTheme != theme
         let fontChanged = currentSettings.fontSize != settings.fontSize
+            || currentSettings.fontName != settings.fontName
+            || currentSettings.enableLigatures != settings.enableLigatures
         currentSettings = settings
         currentTheme = theme
 
@@ -159,7 +163,11 @@ final class QuickTerminalService: NSObject {
 
         guard let session else { return }
         if fontChanged {
-            session.setFontSize(settings.fontSize)
+            session.updateFont(
+                name: settings.fontName,
+                size: settings.fontSize,
+                enableLigatures: settings.enableLigatures
+            )
         }
         if themeChanged {
             session.applyAppearance(theme: theme, colorScheme: ColorSchemeMode.current)

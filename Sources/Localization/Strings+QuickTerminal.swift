@@ -19,8 +19,13 @@ extension L10n {
     static var quickTerminalDelay30s: String { loc("quick.terminal.delay.30s") }
     static var quickTerminalDelay1m: String { loc("quick.terminal.delay.1m") }
     static var quickTerminalDelay5m: String { loc("quick.terminal.delay.5m") }
+    static var quickTerminalFontTitle: String { loc("quick.terminal.font.title") }
+    static var quickTerminalFontSubtitle: String { loc("quick.terminal.font.subtitle") }
+    static var quickTerminalFontSystemDefault: String { loc("quick.terminal.font.system.default") }
     static var quickTerminalFontSizeTitle: String { loc("quick.terminal.fontsize.title") }
     static var quickTerminalFontSizeSubtitle: String { loc("quick.terminal.fontsize.subtitle") }
+    static var quickTerminalLigaturesTitle: String { loc("quick.terminal.ligatures.title") }
+    static var quickTerminalLigaturesSubtitle: String { loc("quick.terminal.ligatures.subtitle") }
     static var quickTerminalFinderTitle: String { loc("quick.terminal.finder.title") }
     static var quickTerminalFinderSubtitle: String { loc("quick.terminal.finder.subtitle") }
     static var quickTerminalPinHelp: String { loc("quick.terminal.pin.help") }

@@ -17,10 +17,14 @@ struct QuickTerminalSettingsTests {
             hotkeyModifiers: 2048,
             presentationStyle: .dropDown,
             autoDestroyDelay: .oneMinute,
+            fontName: "  Menlo  ",
             fontSize: 42,
+            enableLigatures: true,
             followFinderDirectory: false
         )
         #expect(original.fontSize == 20)
+        #expect(original.fontName == "Menlo")
+        #expect(original.enableLigatures == true)
 
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(QuickTerminalSettings.self, from: data)
@@ -34,6 +38,22 @@ struct QuickTerminalSettingsTests {
         #expect(decoded.quickTerminal == .default)
         #expect(decoded.quickTerminal.presentationStyle == .floating)
         #expect(decoded.quickTerminal.autoDestroyDelay == .thirtySeconds)
+        #expect(decoded.quickTerminal.fontName.isEmpty)
+        #expect(decoded.quickTerminal.enableLigatures == false)
+    }
+
+    @Test("Quick terminal font resolution supports system default, custom family, and ligatures toggle")
+    @MainActor
+    func resolvesFontWithAndWithoutLigatures() {
+        let systemFont = QuickTerminalSession.resolveFont(name: "", size: 13, enableLigatures: false)
+        #expect(systemFont.pointSize == 13)
+
+        let customFont = QuickTerminalSession.resolveFont(name: "Menlo", size: 15, enableLigatures: true)
+        #expect(customFont.pointSize == 15)
+        #expect(customFont.familyName == "Menlo")
+
+        let fallbackFont = QuickTerminalSession.resolveFont(name: "NonExistentFontXYZ", size: 14, enableLigatures: false)
+        #expect(fallbackFont.pointSize == 14)
     }
 
     @Test("Quick terminal display directory shortens home and deep paths")

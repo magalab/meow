@@ -27,7 +27,9 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
     var hotkeyModifiers: UInt32
     var presentationStyle: QuickTerminalPresentationStyle
     var autoDestroyDelay: QuickTerminalAutoDestroyDelay
+    var fontName: String
     var fontSize: Double
+    var enableLigatures: Bool
     var followFinderDirectory: Bool
 
     static let defaultHotkeyKeyCode: UInt32 = UInt32(kVK_ANSI_Grave)
@@ -39,7 +41,9 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
         hotkeyModifiers: defaultHotkeyModifiers,
         presentationStyle: .floating,
         autoDestroyDelay: .thirtySeconds,
+        fontName: "",
         fontSize: 13,
+        enableLigatures: false,
         followFinderDirectory: true
     )
 
@@ -49,7 +53,9 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
         hotkeyModifiers: UInt32 = defaultHotkeyModifiers,
         presentationStyle: QuickTerminalPresentationStyle = .floating,
         autoDestroyDelay: QuickTerminalAutoDestroyDelay = .thirtySeconds,
+        fontName: String = "",
         fontSize: Double = 13,
+        enableLigatures: Bool = false,
         followFinderDirectory: Bool = true
     ) {
         self.enabled = enabled
@@ -57,7 +63,9 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
         self.hotkeyModifiers = hotkeyModifiers
         self.presentationStyle = presentationStyle
         self.autoDestroyDelay = autoDestroyDelay
+        self.fontName = fontName.trimmingCharacters(in: .whitespacesAndNewlines)
         self.fontSize = min(max(fontSize, 11), 20)
+        self.enableLigatures = enableLigatures
         self.followFinderDirectory = followFinderDirectory
     }
 
@@ -67,7 +75,9 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
         case hotkeyModifiers
         case presentationStyle
         case autoDestroyDelay
+        case fontName
         case fontSize
+        case enableLigatures
         case followFinderDirectory
     }
 
@@ -85,8 +95,11 @@ struct QuickTerminalSettings: Codable, Equatable, Sendable {
             QuickTerminalAutoDestroyDelay.self,
             forKey: .autoDestroyDelay
         ) ?? defaults.autoDestroyDelay
+        fontName = (try container.decodeIfPresent(String.self, forKey: .fontName) ?? defaults.fontName)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let decodedFontSize = try container.decodeIfPresent(Double.self, forKey: .fontSize) ?? defaults.fontSize
         fontSize = min(max(decodedFontSize, 11), 20)
+        enableLigatures = try container.decodeIfPresent(Bool.self, forKey: .enableLigatures) ?? defaults.enableLigatures
         followFinderDirectory = try container.decodeIfPresent(
             Bool.self,
             forKey: .followFinderDirectory

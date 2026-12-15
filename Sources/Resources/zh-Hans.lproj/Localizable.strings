@@ -1126,8 +1126,13 @@
 "quick.terminal.delay.30s" = "30 秒";
 "quick.terminal.delay.1m" = "1 分钟";
 "quick.terminal.delay.5m" = "5 分钟";
+"quick.terminal.font.title" = "字体";
+"quick.terminal.font.subtitle" = "快捷终端使用的等宽字体。";
+"quick.terminal.font.system.default" = "系统默认";
 "quick.terminal.fontsize.title" = "字体大小";
 "quick.terminal.fontsize.subtitle" = "终端等宽字体字号（也可随时用 ⌘+ / ⌘- 缩放）。";
+"quick.terminal.ligatures.title" = "连字特性";
+"quick.terminal.ligatures.subtitle" = "所选字体支持编程连字（如 =>、!=）时启用。";
 "quick.terminal.finder.title" = "跟随 Finder 目录";
 "quick.terminal.finder.subtitle" = "从 Finder 呼出时自动进入当前最前文件夹。";
 "quick.terminal.pin.help" = "钉住窗口（⌘P）";

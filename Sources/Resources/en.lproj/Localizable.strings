@@ -1126,8 +1126,13 @@
 "quick.terminal.delay.30s" = "30 seconds";
 "quick.terminal.delay.1m" = "1 minute";
 "quick.terminal.delay.5m" = "5 minutes";
+"quick.terminal.font.title" = "Font";
+"quick.terminal.font.subtitle" = "Monospaced font used in Quick Terminal.";
+"quick.terminal.font.system.default" = "System Default";
 "quick.terminal.fontsize.title" = "Font Size";
 "quick.terminal.fontsize.subtitle" = "Monospaced terminal text size (⌘+ / ⌘- also adjusts live).";
+"quick.terminal.ligatures.title" = "Font Ligatures";
+"quick.terminal.ligatures.subtitle" = "Enable programming ligatures when supported by the selected font.";
 "quick.terminal.finder.title" = "Follow Finder Directory";
 "quick.terminal.finder.subtitle" = "Start in the active Finder folder when summoned from Finder.";
 "quick.terminal.pin.help" = "Keep alive (⌘P)";

@@ -5,6 +5,7 @@ struct QuickTerminalPreferencesView: View {
     let hotkeyRegistrationError: String?
     @Binding var settings: QuickTerminalSettings
     @Environment(\.colorScheme) private var colorScheme
+    @State private var installedFonts: [String] = []
 
     private var palette: ThemePalette {
         MeowTheme.palette(theme: theme, scheme: colorScheme)
@@ -68,7 +69,21 @@ struct QuickTerminalPreferencesView: View {
 
                     PreferenceGroupDivider()
 
+                    fontPickerRow
+
+                    PreferenceGroupDivider()
+
                     fontSizeRow
+
+                    PreferenceGroupDivider()
+
+                    PreferenceToggleRow(
+                        title: L10n.quickTerminalLigaturesTitle,
+                        subtitle: L10n.quickTerminalLigaturesSubtitle,
+                        symbol: "textformat.abc",
+                        theme: theme,
+                        isOn: $settings.enableLigatures
+                    )
 
                     PreferenceGroupDivider()
 
@@ -91,6 +106,32 @@ struct QuickTerminalPreferencesView: View {
             }
         }
         .animation(.snappy(duration: 0.22), value: settings.enabled)
+        .onAppear {
+            if installedFonts.isEmpty {
+                installedFonts = QuickTerminalSession.availableMonospacedFontFamilies()
+            }
+        }
+    }
+
+    private var fontOptions: [String] {
+        var options = [""]
+        if !settings.fontName.isEmpty, !installedFonts.contains(settings.fontName) {
+            options.append(settings.fontName)
+        }
+        options.append(contentsOf: installedFonts)
+        return options
+    }
+
+    private var fontPickerRow: some View {
+        pickerRow(
+            title: L10n.quickTerminalFontTitle,
+            subtitle: L10n.quickTerminalFontSubtitle,
+            symbol: "textformat",
+            selection: $settings.fontName,
+            options: fontOptions
+        ) { name in
+            name.isEmpty ? L10n.quickTerminalFontSystemDefault : name
+        }
     }
 
     private var fontSizeRow: some View {

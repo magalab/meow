@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import Foundation
 import SwiftTerm
 import SwiftUI
@@ -13,18 +14,24 @@ final class QuickTerminalSession: NSObject, ObservableObject {
     let terminalView: LocalProcessTerminalView
     var onProcessExited: (() -> Void)?
 
+    private var fontName: String
+    private var enableLigatures: Bool
     private var hasStartedProcess = false
     private var isTerminated = false
     private var exitMonitor: DispatchSourceProcess?
 
     init(
         initialDirectory: String,
+        fontName: String = "",
         fontSize: Double,
+        enableLigatures: Bool = false,
         theme: AppTheme,
         colorScheme: ColorSchemeMode
     ) {
         self.currentDirectoryPath = initialDirectory
+        self.fontName = fontName
         self.liveFontSize = min(max(fontSize, 11), 20)
+        self.enableLigatures = enableLigatures
         self.terminalView = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 760, height: 420))
         super.init()
 
@@ -113,6 +120,18 @@ final class QuickTerminalSession: NSObject, ObservableObject {
         applyFont(size: clamped)
     }
 
+    func updateFont(name: String, size: Double, enableLigatures: Bool) {
+        let clamped = min(max(size, 11), 24)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedName != fontName || clamped != liveFontSize || enableLigatures != self.enableLigatures else {
+            return
+        }
+        fontName = trimmedName
+        liveFontSize = clamped
+        self.enableLigatures = enableLigatures
+        applyFont(size: clamped)
+    }
+
     func applyAppearance(theme: AppTheme, colorScheme: ColorSchemeMode) {
         let isDark = colorScheme == .dark
         let bg = Self.surfaceNSColor(isDark: isDark)
@@ -153,7 +172,11 @@ final class QuickTerminalSession: NSObject, ObservableObject {
     }
 
     private func applyFont(size: Double) {
-        terminalView.font = Self.resolvePreferredFont(size: CGFloat(size))
+        terminalView.font = Self.resolveFont(
+            name: fontName,
+            size: CGFloat(size),
+            enableLigatures: enableLigatures
+        )
     }
 
     static func surfaceNSColor(isDark: Bool) -> NSColor {
@@ -167,29 +190,57 @@ final class QuickTerminalSession: NSObject, ObservableObject {
         return NSColor(palette.preferencesAccent)
     }
 
-    private static func resolvePreferredFont(size: CGFloat) -> NSFont {
-        let candidates = [
-            "JetBrainsMonoNFM-Regular",
-            "JetBrainsMonoNF-Regular",
-            "JetBrainsMono Nerd Font Mono",
-            "JetBrainsMono Nerd Font",
-            "MesloLGSNF-Regular",
-            "MesloLGS NF",
-            "HackNerdFontMono-Regular",
-            "Hack Nerd Font Mono",
-            "FiraCodeNerdFontMono-Regular",
-            "FiraCode Nerd Font Mono",
-            "CaskaydiaCoveNFM-Regular",
-            "CaskaydiaMonoNFM-Regular",
-            "SFMonoNerdFontMono-Regular",
-            "SFMono-Regular",
-        ]
-        for name in candidates {
-            if let font = NSFont(name: name, size: size) {
-                return font
+    static func availableMonospacedFontFamilies() -> [String] {
+        let manager = NSFontManager.shared
+        return manager.availableFontFamilies
+            .filter { family in
+                guard let font = manager.font(
+                    withFamily: family,
+                    traits: [],
+                    weight: 5,
+                    size: 13
+                ) else {
+                    return false
+                }
+                return font.isFixedPitch
             }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    static func resolveFont(name: String, size: CGFloat, enableLigatures: Bool) -> NSFont {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseFont: NSFont
+        if trimmed.isEmpty {
+            baseFont = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        } else if let familyFont = NSFontManager.shared.font(
+            withFamily: trimmed,
+            traits: [],
+            weight: 5,
+            size: size
+        ) {
+            baseFont = familyFont
+        } else if let namedFont = NSFont(name: trimmed, size: size) {
+            baseFont = namedFont
+        } else {
+            baseFont = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
         }
-        return NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+
+        let ligatureSelector = enableLigatures ? kCommonLigaturesOnSelector : kCommonLigaturesOffSelector
+        let contextualSelector = enableLigatures ? kContextualAlternatesOnSelector : kContextualAlternatesOffSelector
+        let featureSettings: [[NSFontDescriptor.FeatureKey: Int]] = [
+            [
+                .typeIdentifier: kLigaturesType,
+                .selectorIdentifier: ligatureSelector,
+            ],
+            [
+                .typeIdentifier: kContextualAlternatesType,
+                .selectorIdentifier: contextualSelector,
+            ],
+        ]
+        let descriptor = baseFont.fontDescriptor.addingAttributes([
+            .featureSettings: featureSettings,
+        ])
+        return NSFont(descriptor: descriptor, size: size) ?? baseFont
     }
 
     private static func ansiPalette(isDark: Bool) -> [SwiftTerm.Color] {
