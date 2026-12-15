@@ -1,4 +1,30 @@
+import Foundation
 import MeowClipboard
+
+public struct FileEntry: Identifiable, Hashable, Sendable {
+    public let path: String
+    public let name: String
+    public let displayDirectory: String
+    public let isDirectory: Bool
+    public let modifiedAt: Date
+
+    public init(
+        path: String,
+        name: String,
+        displayDirectory: String,
+        isDirectory: Bool,
+        modifiedAt: Date
+    ) {
+        self.path = path
+        self.name = name
+        self.displayDirectory = displayDirectory
+        self.isDirectory = isDirectory
+        self.modifiedAt = modifiedAt
+    }
+
+    public var id: String { path }
+    public var url: URL { URL(fileURLWithPath: path) }
+}
 
 public struct CalculationEntry: Identifiable, Hashable, Sendable {
     public let expression: String
@@ -40,6 +66,7 @@ public enum SearchItem: Identifiable, Hashable {
     case clipboard(ClipboardEntry)
     case calculation(CalculationEntry)
     case devUtility(DevUtilityEntry)
+    case file(FileEntry)
 
     public var id: String {
         switch self {
@@ -53,6 +80,8 @@ public enum SearchItem: Identifiable, Hashable {
             return calculation.id
         case let .devUtility(utility):
             return utility.id
+        case let .file(file):
+            return "file:\(file.id)"
         }
     }
 
@@ -68,6 +97,8 @@ public enum SearchItem: Identifiable, Hashable {
             return calculation.result
         case let .devUtility(utility):
             return utility.title
+        case let .file(file):
+            return file.name
         }
     }
 }

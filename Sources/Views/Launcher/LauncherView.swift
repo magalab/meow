@@ -53,6 +53,10 @@ struct LauncherView: View {
             if case .devUtility = $0 { return true }
             return false
         }
+        let files = filteredResults.filter {
+            if case .file = $0 { return true }
+            return false
+        }
         let calculations = filteredResults.filter {
             if case .calculation = $0 { return true }
             return false
@@ -79,6 +83,9 @@ struct LauncherView: View {
         }
 
         var sections: [(title: String, items: [SearchItem])] = []
+        if !files.isEmpty {
+            sections.append((L10n.launcherSectionFiles, files))
+        }
         if !devUtilities.isEmpty {
             sections.append((L10n.launcherSectionDevUtilities, devUtilities))
         }
@@ -589,9 +596,15 @@ struct LauncherView: View {
 
     private func revealSelectedInFinder() {
         guard let selectedID,
-              let selected = orderedResults.first(where: { $0.id == selectedID }),
-              case let .app(app) = selected else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([app.url])
+              let selected = orderedResults.first(where: { $0.id == selectedID }) else { return }
+        switch selected {
+        case let .app(app):
+            NSWorkspace.shared.activateFileViewerSelecting([app.url])
+        case let .file(file):
+            NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        default:
+            break
+        }
     }
 
     private func showActionMenuForSelected() {
@@ -610,11 +623,19 @@ struct LauncherView: View {
 
     private func copySelectedPath() {
         guard let selectedID,
-              let selected = orderedResults.first(where: { $0.id == selectedID }),
-              case let .app(app) = selected else { return }
+              let selected = orderedResults.first(where: { $0.id == selectedID }) else { return }
+        let path: String
+        switch selected {
+        case let .app(app):
+            path = app.url.path
+        case let .file(file):
+            path = file.path
+        default:
+            return
+        }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(app.url.path, forType: .string)
+        pasteboard.setString(path, forType: .string)
     }
 
     private func copyClipboardContent() {
@@ -651,7 +672,7 @@ struct LauncherView: View {
 
     private func actionMenuActions(for item: SearchItem) -> [ActionMenuAction] {
         switch item {
-        case .app:
+        case .app, .file:
             return [.open, .showInFinder, .copyPath]
         case let .clipboard(entry):
             var actions: [ActionMenuAction] = [
@@ -694,7 +715,8 @@ struct LauncherView: View {
     private func canPerformAction(_ action: ActionMenuAction, on selectedItem: SearchItem?) -> Bool {
         guard let selectedItem else { return false }
         switch (selectedItem, action) {
-        case (.app, .open), (.app, .showInFinder), (.app, .copyPath):
+        case (.app, .open), (.app, .showInFinder), (.app, .copyPath),
+             (.file, .open), (.file, .showInFinder), (.file, .copyPath):
             return true
         case (.clipboard, .paste), (.clipboard, .copy), (.clipboard, .askAI),
              (.clipboard, .pinHistory), (.clipboard, .unpinHistory),

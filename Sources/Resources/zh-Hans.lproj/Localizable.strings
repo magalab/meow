@@ -7,6 +7,7 @@
 "calculator.result" = "计算结果";
 "category.application" = "应用程序";
 "category.clipboard" = "剪贴板";
+"launcher.section.files" = "文件";
 "launcher.section.devUtilities" = "快转";
 "launcher.section.commands" = "命令";
 "launcher.section.applications" = "应用";
@@ -68,6 +69,17 @@
 "prefs.autolaunch.subtitle" = "登录时自动启动 Meow";
 "prefs.general.group.app" = "应用设置";
 "prefs.general.group.keep.awake" = "电源与睡眠";
+"prefs.general.group.file.search" = "文件搜索";
+"file.search.enabled.title" = "本地文件快搜";
+"file.search.enabled.subtitle" = "在启动器输入 \"f \" 或 \"file \" 快速检索本地文件，无需开启 Spotlight。";
+"file.search.depth.title" = "扫描深度";
+"file.search.depth.subtitle" = "每个搜索目录下最多递归扫描的子文件夹层数。";
+"file.search.folders.title" = "搜索目录";
+"file.search.folders.subtitle" = "仅在搜索时按需扫描，关闭启动器后自动释放缓存。";
+"file.search.folders.add" = "添加";
+"file.search.folders.reset" = "恢复默认";
+"file.search.folders.remove" = "移除目录";
+"file.search.folders.empty" = "未配置搜索目录，点击「添加」选择常用文件夹。";
 "keep.awake.enabled.title" = "保持唤醒";
 "keep.awake.enabled.subtitle" = "允许 Meow 在临时工作期间防止空闲睡眠";
 "keep.awake.mode.title" = "模式";

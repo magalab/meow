@@ -76,6 +76,8 @@ struct SearchItemIcon: View {
             switch item {
             case let .app(app):
                 LazyAppIconView(path: app.url.path)
+            case let .file(file):
+                LazyAppIconView(path: file.path)
             case .command:
                 Image(systemName: item.symbolName)
                     .font(.system(size: 14, weight: .semibold))

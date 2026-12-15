@@ -199,6 +199,7 @@ struct AppSettings: Codable {
     var whiteboard: WhiteboardSettings
     var quickTerminal: QuickTerminalSettings
     var scratchpad: ScratchpadSettings
+    var fileSearch: FileSearchSettings
     var speech: SpeechSettings
     var healthReminder: HealthReminderSettings
     var keepAwake: KeepAwakeSettings
@@ -286,6 +287,7 @@ struct AppSettings: Codable {
         whiteboard: WhiteboardSettings = .default,
         quickTerminal: QuickTerminalSettings = .default,
         scratchpad: ScratchpadSettings = .default,
+        fileSearch: FileSearchSettings = .default,
         speech: SpeechSettings = .default,
         healthReminder: HealthReminderSettings = .default,
         keepAwake: KeepAwakeSettings = .default,
@@ -342,6 +344,7 @@ struct AppSettings: Codable {
         self.whiteboard = whiteboard
         self.quickTerminal = quickTerminal
         self.scratchpad = scratchpad
+        self.fileSearch = fileSearch
         self.speech = speech
         self.healthReminder = healthReminder
         self.keepAwake = keepAwake
@@ -418,6 +421,7 @@ extension AppSettings {
         case whiteboard
         case quickTerminal
         case scratchpad
+        case fileSearch
         case speech
         case healthReminder
         case keepAwake
@@ -518,6 +522,10 @@ extension AppSettings {
             ScratchpadSettings.self,
             forKey: .scratchpad
         ) ?? Self.default.scratchpad
+        fileSearch = try container.decodeIfPresent(
+            FileSearchSettings.self,
+            forKey: .fileSearch
+        ) ?? Self.default.fileSearch
         speech = try container.decodeIfPresent(SpeechSettings.self, forKey: .speech) ?? Self.default.speech
         healthReminder = try container.decodeIfPresent(
             HealthReminderSettings.self,
@@ -612,6 +620,7 @@ extension AppSettings {
         try container.encode(whiteboard, forKey: .whiteboard)
         try container.encode(quickTerminal, forKey: .quickTerminal)
         try container.encode(scratchpad, forKey: .scratchpad)
+        try container.encode(fileSearch, forKey: .fileSearch)
         try container.encode(speech, forKey: .speech)
         try container.encode(healthReminder, forKey: .healthReminder)
         try container.encode(keepAwake, forKey: .keepAwake)

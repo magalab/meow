@@ -593,6 +593,17 @@ struct PreferencesView: View {
                 ),
                 service: getKeepAwakeService()
             )
+
+            preferenceGroupTitle(L10n.prefsGeneralGroupFileSearch)
+                .padding(.top, 6)
+
+            FileSearchPreferencesView(
+                theme: viewModel.settings.theme,
+                settings: Binding(
+                    get: { viewModel.settings.fileSearch },
+                    set: { viewModel.settings.fileSearch = $0 }
+                )
+            )
         }
     }
 

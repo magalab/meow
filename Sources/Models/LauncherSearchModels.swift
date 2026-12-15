@@ -14,6 +14,8 @@ extension SearchItem {
             return L10n.calculatorResult
         case let .devUtility(utility):
             return utility.subtitle
+        case let .file(file):
+            return file.displayDirectory
         }
     }
 
@@ -33,6 +35,8 @@ extension SearchItem {
             return "equal.circle.fill"
         case let .devUtility(utility):
             return utility.symbolName
+        case let .file(file):
+            return file.isDirectory ? "folder.fill" : "doc.fill"
         }
     }
 }

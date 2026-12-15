@@ -7,6 +7,7 @@
 "calculator.result" = "Calculation";
 "category.application" = "Application";
 "category.clipboard" = "Clipboard";
+"launcher.section.files" = "Files";
 "launcher.section.devUtilities" = "Quick Convert";
 "launcher.section.commands" = "Commands";
 "launcher.section.applications" = "Applications";
@@ -68,6 +69,17 @@
 "prefs.autolaunch.subtitle" = "Start Meow automatically when you sign in";
 "prefs.general.group.app" = "App Settings";
 "prefs.general.group.keep.awake" = "Power & Sleep";
+"prefs.general.group.file.search" = "File Search";
+"file.search.enabled.title" = "Local File Search";
+"file.search.enabled.subtitle" = "Type \"f \" or \"file \" in Launcher to search local files without Spotlight.";
+"file.search.depth.title" = "Scan Depth";
+"file.search.depth.subtitle" = "Maximum subfolder levels to scan inside each folder.";
+"file.search.folders.title" = "Search Folders";
+"file.search.folders.subtitle" = "Only scans these folders on demand; cache clears when Launcher closes.";
+"file.search.folders.add" = "Add";
+"file.search.folders.reset" = "Reset";
+"file.search.folders.remove" = "Remove folder";
+"file.search.folders.empty" = "No folders selected. Click Add to include folders to search.";
 "keep.awake.enabled.title" = "Keep Awake";
 "keep.awake.enabled.subtitle" = "Allow Meow to prevent idle sleep for temporary work sessions";
 "keep.awake.mode.title" = "Mode";

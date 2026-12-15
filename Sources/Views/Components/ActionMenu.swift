@@ -69,8 +69,8 @@ struct ActionMenu: View {
     private var menuContent: some View {
         VStack(alignment: .leading, spacing: 6) {
             switch selectedItem {
-            case .app:
-                menuRow(action: .open, title: L10n.actionMenuOpen, systemImage: "app.fill", shortcuts: ["↩"])
+            case .app, .file:
+                menuRow(action: .open, title: L10n.actionMenuOpen, systemImage: "arrow.up.right.square", shortcuts: ["↩"])
                 menuRow(action: .showInFinder, title: L10n.actionMenuShowInFinder, systemImage: "folder", shortcuts: ["⌘", "↩"])
                 menuRow(action: .copyPath, title: L10n.actionMenuCopyPath, systemImage: "doc.on.clipboard", shortcuts: ["⌘", "⇧", "C"])
 

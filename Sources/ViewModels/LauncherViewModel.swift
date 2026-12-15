@@ -75,6 +75,7 @@ final class LauncherViewModel: ObservableObject {
     private let clipboardStore: ClipboardStore
     private let calculator = CalculatorEvaluator()
     private let devUtilityEvaluator = DevUtilityEvaluator()
+    private let fileSearchService = LocalFileSearchService()
     private let currentBundleID = Bundle.main.bundleIdentifier?.lowercased()
     private let discoveryRefreshInterval: TimeInterval = 8
 
@@ -82,6 +83,7 @@ final class LauncherViewModel: ObservableObject {
     private var lastDiscoveryAt: Date?
     private var isResettingForHide = false
     private var clipboardSearchTask: Task<Void, Never>?
+    private var fileSearchTask: Task<Void, Never>?
     private var keepAwakeRemainingMinutes: Int?
 
     private var commands: [CommandEntry] {
@@ -433,10 +435,15 @@ final class LauncherViewModel: ObservableObject {
 
     /// Resets transient launcher state without triggering another search pass while hiding.
     func resetForHide() {
+        clipboardSearchTask?.cancel()
+        fileSearchTask?.cancel()
         isResettingForHide = true
         query = ""
         isResettingForHide = false
         results = []
+        Task { [fileSearchService] in
+            await fileSearchService.clearCache()
+        }
     }
 
     func deleteClipboardItem(_ item: SearchItem) {
@@ -618,6 +625,9 @@ final class LauncherViewModel: ObservableObject {
         case let .devUtility(utility):
             onCopyText?(utility.copyText)
             results = []
+        case let .file(file):
+            NSWorkspace.shared.open(file.url)
+            results = []
         }
     }
 
@@ -709,6 +719,26 @@ final class LauncherViewModel: ObservableObject {
 
     private func refreshResults() {
         clipboardSearchTask?.cancel()
+        fileSearchTask?.cancel()
+
+        if settings.fileSearch.enabled,
+           let fileQuery = LocalFileSearchService.extractFileQuery(from: query)
+        {
+            isSearchingClipboard = false
+            let currentRawQuery = query
+            let fileSettings = settings.fileSearch
+            let roots = fileSettings.resolvedRootURLs()
+            let maxDepth = fileSettings.maxDepth
+            fileSearchTask = Task { [weak self] in
+                guard let self else { return }
+                await fileSearchService.configure(roots: roots, maxDepth: maxDepth)
+                let matches = await fileSearchService.search(query: fileQuery, limit: maxSearchResults)
+                guard !Task.isCancelled, self.query == currentRawQuery else { return }
+                self.results = matches.map { .file($0) }
+            }
+            return
+        }
+
         let rawQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let q = rawQuery.lowercased()
         if q.isEmpty {

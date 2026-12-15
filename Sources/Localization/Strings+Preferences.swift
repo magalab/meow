@@ -51,6 +51,21 @@ extension L10n {
         loc("prefs.general.group.keep.awake")
     }
 
+    static var prefsGeneralGroupFileSearch: String {
+        loc("prefs.general.group.file.search")
+    }
+
+    static var fileSearchEnabledTitle: String { loc("file.search.enabled.title") }
+    static var fileSearchEnabledSubtitle: String { loc("file.search.enabled.subtitle") }
+    static var fileSearchDepthTitle: String { loc("file.search.depth.title") }
+    static var fileSearchDepthSubtitle: String { loc("file.search.depth.subtitle") }
+    static var fileSearchFoldersTitle: String { loc("file.search.folders.title") }
+    static var fileSearchFoldersSubtitle: String { loc("file.search.folders.subtitle") }
+    static var fileSearchFoldersAdd: String { loc("file.search.folders.add") }
+    static var fileSearchFoldersReset: String { loc("file.search.folders.reset") }
+    static var fileSearchFoldersRemove: String { loc("file.search.folders.remove") }
+    static var fileSearchFoldersEmpty: String { loc("file.search.folders.empty") }
+
     static var keepAwakeEnabledTitle: String { loc("keep.awake.enabled.title") }
     static var keepAwakeEnabledSubtitle: String { loc("keep.awake.enabled.subtitle") }
     static var keepAwakeModeTitle: String { loc("keep.awake.mode.title") }
