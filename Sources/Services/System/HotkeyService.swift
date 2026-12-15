@@ -239,6 +239,14 @@ final class HotkeyService: @unchecked Sendable {
         registerHotkey(id: 23, keyCode: keyCode, modifiers: modifiers, pressedAction: action)
     }
 
+    func registerAIChatHotkey(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        action: @escaping () -> Void
+    ) -> RegistrationResult {
+        registerHotkey(id: 24, keyCode: keyCode, modifiers: modifiers, pressedAction: action)
+    }
+
     func unregisterScreenshotHotkeys() {
         unregisterHotkey(id: 4)
         unregisterHotkey(id: 5)

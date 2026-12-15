@@ -424,6 +424,8 @@ func clipboardSettingsSchemaCompatibility() throws {
         "textActionsHotkeyModifiers",
         "colorPickerHotkeyKeyCode",
         "colorPickerHotkeyModifiers",
+        "aiChatHotkeyKeyCode",
+        "aiChatHotkeyModifiers",
         "language",
         "theme",
         "dateIconStyle",

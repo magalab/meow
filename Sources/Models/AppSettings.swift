@@ -184,6 +184,14 @@ struct AppSettings: Codable {
         get { hotkeys.colorPickerModifiers }
         set { hotkeys.colorPickerModifiers = newValue }
     }
+    var aiChatHotkeyKeyCode: UInt32 {
+        get { hotkeys.aiChatKeyCode }
+        set { hotkeys.aiChatKeyCode = newValue }
+    }
+    var aiChatHotkeyModifiers: UInt32 {
+        get { hotkeys.aiChatModifiers }
+        set { hotkeys.aiChatModifiers = newValue }
+    }
     var ai: AISettings
     var fileHosting: FileHostSettings
     var screenshot: ScreenshotSettings
@@ -265,6 +273,8 @@ struct AppSettings: Codable {
         textActionsHotkeyModifiers: UInt32 = 2048,
         colorPickerHotkeyKeyCode: UInt32 = HotkeySettings.defaultColorPickerKeyCode,
         colorPickerHotkeyModifiers: UInt32 = HotkeySettings.defaultColorPickerModifiers,
+        aiChatHotkeyKeyCode: UInt32 = HotkeySettings.defaultAIChatKeyCode,
+        aiChatHotkeyModifiers: UInt32 = HotkeySettings.defaultAIChatModifiers,
         language: AppLanguage,
         theme: AppTheme,
         dateIconStyle: DateIconStyle = .pawPrint,
@@ -321,7 +331,9 @@ struct AppSettings: Codable {
             textActionsKeyCode: textActionsHotkeyKeyCode,
             textActionsModifiers: textActionsHotkeyModifiers,
             colorPickerKeyCode: colorPickerHotkeyKeyCode,
-            colorPickerModifiers: colorPickerHotkeyModifiers
+            colorPickerModifiers: colorPickerHotkeyModifiers,
+            aiChatKeyCode: aiChatHotkeyKeyCode,
+            aiChatModifiers: aiChatHotkeyModifiers
         )
         self.ai = ai
         self.fileHosting = fileHosting
@@ -393,6 +405,8 @@ extension AppSettings {
         case textActionsHotkeyModifiers
         case colorPickerHotkeyKeyCode
         case colorPickerHotkeyModifiers
+        case aiChatHotkeyKeyCode
+        case aiChatHotkeyModifiers
         case language
         case theme
         case dateIconStyle
@@ -466,7 +480,11 @@ extension AppSettings {
             colorPickerKeyCode: try container.decodeIfPresent(UInt32.self, forKey: .colorPickerHotkeyKeyCode)
                 ?? HotkeySettings.default.colorPickerKeyCode,
             colorPickerModifiers: try container.decodeIfPresent(UInt32.self, forKey: .colorPickerHotkeyModifiers)
-                ?? HotkeySettings.default.colorPickerModifiers
+                ?? HotkeySettings.default.colorPickerModifiers,
+            aiChatKeyCode: try container.decodeIfPresent(UInt32.self, forKey: .aiChatHotkeyKeyCode)
+                ?? HotkeySettings.default.aiChatKeyCode,
+            aiChatModifiers: try container.decodeIfPresent(UInt32.self, forKey: .aiChatHotkeyModifiers)
+                ?? HotkeySettings.default.aiChatModifiers
         )
         appearance = AppearanceSettings(
             language: try container.decodeIfPresent(AppLanguage.self, forKey: .language)
@@ -581,6 +599,8 @@ extension AppSettings {
         try container.encode(textActionsHotkeyModifiers, forKey: .textActionsHotkeyModifiers)
         try container.encode(colorPickerHotkeyKeyCode, forKey: .colorPickerHotkeyKeyCode)
         try container.encode(colorPickerHotkeyModifiers, forKey: .colorPickerHotkeyModifiers)
+        try container.encode(aiChatHotkeyKeyCode, forKey: .aiChatHotkeyKeyCode)
+        try container.encode(aiChatHotkeyModifiers, forKey: .aiChatHotkeyModifiers)
         try container.encode(language, forKey: .language)
         try container.encode(theme, forKey: .theme)
         try container.encode(dateIconStyle, forKey: .dateIconStyle)

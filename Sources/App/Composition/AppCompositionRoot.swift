@@ -1024,6 +1024,9 @@ final class AppCompositionRoot {
                 guard let self else { return }
                 self.colorPickerService.pickColor(theme: self.viewModel.settings.theme)
             },
+            openAIChat: { [weak self] in
+                self?.aiChatCoordinator.open(nil)
+            },
             speechPressed: { [weak self] in
                 #if MEOW_VOICE
                 self?.speechRecognitionService.hotkeyPressed()

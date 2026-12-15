@@ -22,6 +22,7 @@ final class AppHotkeyCoordinator {
         case toggleQuickTerminal
         case toggleScratchpad
         case pickScreenColor
+        case openAIChat
         #if MEOW_VOICE
         case speechPressed
         case speechReleased
@@ -50,6 +51,7 @@ final class AppHotkeyCoordinator {
         case quickTerminal
         case scratchpad
         case colorPicker
+        case aiChat
         #if MEOW_VOICE
         case speech
         #endif
@@ -191,6 +193,18 @@ final class AppHotkeyCoordinator {
             name: "color picker",
             keyCode: settings.colorPickerHotkeyKeyCode,
             modifiers: settings.colorPickerHotkeyModifiers,
+            actions: actions
+        )
+        register(
+            hotkeyService.registerAIChatHotkey(
+                keyCode: settings.aiChatHotkeyKeyCode,
+                modifiers: settings.aiChatHotkeyModifiers,
+                action: callback(.openAIChat, actions)
+            ),
+            kind: .aiChat,
+            name: "AI chat",
+            keyCode: settings.aiChatHotkeyKeyCode,
+            modifiers: settings.aiChatHotkeyModifiers,
             actions: actions
         )
     }

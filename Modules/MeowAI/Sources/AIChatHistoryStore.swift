@@ -133,6 +133,23 @@ public final class AIChatHistoryStore: ObservableObject {
         save(cleanupAttachments: shouldCleanupAttachments)
     }
 
+    @discardableResult
+    public func removeLastAssistantMessage(in id: UUID) -> Bool {
+        if !loadConversationBodyIfNeeded(id) {
+            return false
+        }
+        guard let index = conversations.firstIndex(where: { $0.id == id }),
+              conversations[index].messages.last?.role == .assistant
+        else {
+            return false
+        }
+
+        conversations[index].messages.removeLast()
+        conversations[index].updatedAt = Date()
+        save()
+        return true
+    }
+
     public func deleteConversation(_ id: UUID) {
         conversations.removeAll { $0.id == id }
         loadedConversationIDs.remove(id)

@@ -43,8 +43,19 @@ struct AIChatService: Sendable {
         try await client.send(messages: messages, settings: settings)
     }
 
-    func requestBody(messages: [AIChatMessage], settings: AISettings) throws -> Data {
-        try client.requestBody(messages: messages, settings: settings)
+    func stream(
+        messages: [AIChatMessage],
+        settings: AISettings
+    ) -> AsyncThrowingStream<AIChatStreamChunk, Error> {
+        client.stream(messages: messages, settings: settings)
+    }
+
+    func requestBody(
+        messages: [AIChatMessage],
+        settings: AISettings,
+        stream: Bool = false
+    ) throws -> Data {
+        try client.requestBody(messages: messages, settings: settings, stream: stream)
     }
 
     func normalizedEndpoint(_ rawValue: String) throws -> URL {

@@ -572,6 +572,14 @@
 "ai.chat.thinking.section" = "Thinking";
 "ai.chat.privacy.hint" = "Enter to send · Shift+Enter for newline";
 "ai.chat.send" = "Send";
+"ai.chat.stop" = "Stop";
+"ai.chat.regenerate" = "Regenerate";
+"ai.chat.model.switch" = "Switch Model";
+"ai.chat.model.refresh" = "Refresh Models";
+"ai.chat.model.loading" = "Loading Models…";
+"ai.chat.model.settings" = "AI Settings…";
+"ai.chat.hotkey.title" = "Ask AI";
+"ai.chat.hotkey.subtitle" = "Open the AI chat window from anywhere";
 "ai.clipboard.prompt" = "Summarize and explain this clipboard content clearly. If it is a file, URL, image, or audio item, explain what can be inferred from the metadata only.";
 "ai.image.prompt" = "Analyze this image. Describe the important content and answer with useful, concrete details.";
 "ai.error.not.configured" = "AI is not configured.";

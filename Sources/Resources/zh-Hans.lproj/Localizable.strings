@@ -572,6 +572,14 @@
 "ai.chat.thinking.section" = "思考过程";
 "ai.chat.privacy.hint" = "Enter 发送 · Shift+Enter 换行";
 "ai.chat.send" = "发送";
+"ai.chat.stop" = "停止";
+"ai.chat.regenerate" = "重新生成";
+"ai.chat.model.switch" = "切换模型";
+"ai.chat.model.refresh" = "刷新模型列表";
+"ai.chat.model.loading" = "正在加载模型…";
+"ai.chat.model.settings" = "AI 设置…";
+"ai.chat.hotkey.title" = "问 AI";
+"ai.chat.hotkey.subtitle" = "在任意位置快速唤起 AI 对话窗口";
 "ai.clipboard.prompt" = "请清晰地总结并解释这段剪贴板内容。如果它是文件、链接、图片或音频，只根据元数据说明能推断出的信息。";
 "ai.image.prompt" = "请分析这张图片，描述重要内容，并给出具体、有用的信息。";
 "ai.error.not.configured" = "AI 尚未配置。";

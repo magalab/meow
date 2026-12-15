@@ -59,20 +59,7 @@ public struct AIChatClient: Sendable {
     }
 
     public func send(messages: [AIChatMessage], settings: AISettings) async throws -> String {
-        let endpoint = try normalizedEndpoint(settings.endpoint)
-        let apiKey = settings.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard !apiKey.isEmpty, !model.isEmpty else {
-            throw AIChatError.notConfigured
-        }
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 60
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try requestBody(messages: messages, settings: settings)
+        let request = try makeChatRequest(messages: messages, settings: settings, stream: false)
 
         let (data, response) = try await httpDataLoader(request)
         if let httpResponse = response as? HTTPURLResponse,
@@ -92,14 +79,119 @@ public struct AIChatClient: Sendable {
         return content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    public func requestBody(messages: [AIChatMessage], settings: AISettings) throws -> Data {
+    public func stream(
+        messages: [AIChatMessage],
+        settings: AISettings
+    ) -> AsyncThrowingStream<AIChatStreamChunk, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let request = try makeChatRequest(messages: messages, settings: settings, stream: true)
+                    let (bytes, response) = try await URLSession.shared.bytes(for: request)
+
+                    if let httpResponse = response as? HTTPURLResponse,
+                       !(200 ... 299).contains(httpResponse.statusCode)
+                    {
+                        var errorData = Data()
+                        for try await byte in bytes {
+                            errorData.append(byte)
+                            if errorData.count >= 16_384 { break }
+                        }
+                        logHTTPFailure(
+                            operation: "Chat stream request",
+                            data: errorData,
+                            statusCode: httpResponse.statusCode
+                        )
+                        throw AIChatError.requestFailed(statusCode: httpResponse.statusCode)
+                    }
+
+                    var receivedAnyContent = false
+                    for try await line in bytes.lines {
+                        if Task.isCancelled { break }
+                        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if trimmed == "data: [DONE]" || trimmed == "data:[DONE]" {
+                            break
+                        }
+                        if let chunk = Self.parseSSELine(trimmed), !chunk.isEmpty {
+                            receivedAnyContent = true
+                            continuation.yield(chunk)
+                        }
+                    }
+
+                    if !Task.isCancelled, !receivedAnyContent {
+                        throw AIChatError.emptyResponse
+                    }
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    public static func parseSSELine(_ rawLine: String) -> AIChatStreamChunk? {
+        let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("data:") else { return nil }
+        let payload = String(trimmed.dropFirst("data:".count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !payload.isEmpty, payload != "[DONE]",
+              let data = payload.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(ChatCompletionStreamChunk.self, from: data),
+              let delta = decoded.choices.first?.delta
+        else {
+            return nil
+        }
+
+        let content = delta.content ?? ""
+        let reasoning = delta.reasoningContent ?? delta.reasoning ?? ""
+        let chunk = AIChatStreamChunk(content: content, reasoning: reasoning)
+        return chunk.isEmpty ? nil : chunk
+    }
+
+    public func requestBody(
+        messages: [AIChatMessage],
+        settings: AISettings,
+        stream: Bool = false
+    ) throws -> Data {
         try JSONEncoder().encode(
             ChatCompletionRequest(
                 model: settings.model.trimmingCharacters(in: .whitespacesAndNewlines),
                 messages: try makePayloadMessages(messages: messages, settings: settings),
-                temperature: 0.7
+                temperature: 0.7,
+                stream: stream ? true : nil
             )
         )
+    }
+
+    private func makeChatRequest(
+        messages: [AIChatMessage],
+        settings: AISettings,
+        stream: Bool
+    ) throws -> URLRequest {
+        let endpoint = try normalizedEndpoint(settings.endpoint)
+        let apiKey = settings.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let model = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard !apiKey.isEmpty, !model.isEmpty else {
+            throw AIChatError.notConfigured
+        }
+
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = stream ? 180 : 60
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if stream {
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        }
+        request.httpBody = try requestBody(messages: messages, settings: settings, stream: stream)
+        return request
     }
 
     public func normalizedEndpoint(_ rawValue: String) throws -> URL {
@@ -209,6 +301,27 @@ private struct ChatCompletionRequest: Encodable {
     let model: String
     let messages: [ChatCompletionMessage]
     let temperature: Double
+    let stream: Bool?
+}
+
+private struct ChatCompletionStreamChunk: Decodable {
+    struct Choice: Decodable {
+        struct Delta: Decodable {
+            let content: String?
+            let reasoningContent: String?
+            let reasoning: String?
+
+            private enum CodingKeys: String, CodingKey {
+                case content
+                case reasoningContent = "reasoning_content"
+                case reasoning
+            }
+        }
+
+        let delta: Delta?
+    }
+
+    let choices: [Choice]
 }
 
 private struct ChatCompletionMessage: Encodable {

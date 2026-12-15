@@ -29,3 +29,17 @@ public struct AIChatInitialInput: Sendable {
         self.imagePath = imagePath
     }
 }
+
+public struct AIChatStreamChunk: Equatable, Sendable {
+    public let content: String
+    public let reasoning: String
+
+    public init(content: String = "", reasoning: String = "") {
+        self.content = content
+        self.reasoning = reasoning
+    }
+
+    public var isEmpty: Bool {
+        content.isEmpty && reasoning.isEmpty
+    }
+}

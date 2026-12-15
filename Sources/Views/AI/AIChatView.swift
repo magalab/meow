@@ -12,6 +12,11 @@ struct AIChatPanelView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var inputText = ""
     @State private var isSending = false
+    @State private var streamingContent = ""
+    @State private var streamingReasoning = ""
+    @State private var streamingTask: Task<Void, Never>?
+    @State private var availableModels: [String] = []
+    @State private var isLoadingModels = false
     @State private var errorMessage: String?
     @State private var didSeedInitialPrompt = false
     @State private var pendingImagePath: String?
@@ -63,8 +68,10 @@ struct AIChatPanelView: View {
         .onAppear {
             installKeyMonitorIfNeeded()
             seedInitialPromptIfNeeded()
+            loadAvailableModelsIfNeeded()
         }
         .onDisappear {
+            stopStreaming(persistPartial: true)
             removeKeyMonitor()
         }
     }
@@ -177,15 +184,68 @@ struct AIChatPanelView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(L10n.aiChatTitle)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                Text(settings.model.isEmpty ? L10n.aiChatNoModel : settings.model)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                if settings.isConfigured {
+                    modelSwitcherMenu
+                } else {
+                    Text(settings.model.isEmpty ? L10n.aiChatNoModel : settings.model)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Spacer()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    private var modelSwitcherMenu: some View {
+        Menu {
+            if isLoadingModels {
+                Text(L10n.aiChatModelLoading)
+            } else if !availableModels.isEmpty {
+                ForEach(availableModels, id: \.self) { model in
+                    Button {
+                        selectModel(model)
+                    } label: {
+                        if model == settings.model {
+                            Label(model, systemImage: "checkmark")
+                        } else {
+                            Text(model)
+                        }
+                    }
+                }
+                Divider()
+            }
+
+            Button {
+                loadAvailableModels(force: true)
+            } label: {
+                Label(L10n.aiChatModelRefresh, systemImage: "arrow.clockwise")
+            }
+
+            Button {
+                onOpenPreferences()
+            } label: {
+                Label(L10n.aiChatModelSettings, systemImage: "slider.horizontal.3")
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(settings.model.isEmpty ? L10n.aiChatNoModel : settings.model)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Color.primary.opacity(0.055), in: Capsule())
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .disabled(isSending)
+        .help(L10n.aiChatModelSwitch)
     }
 
     @ViewBuilder
@@ -197,13 +257,23 @@ struct AIChatPanelView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(messages) { message in
-                            messageBubble(message)
-                                .id(message.id)
+                            messageBubble(
+                                message,
+                                isLastAssistant: !isSending &&
+                                    message.role == .assistant &&
+                                    message.id == messages.last?.id
+                            )
+                            .id(message.id)
                         }
 
                         if isSending {
-                            sendingBubble
-                                .id("sending")
+                            if !streamingContent.isEmpty || !streamingReasoning.isEmpty {
+                                streamingAssistantBubble
+                                    .id("streaming")
+                            } else {
+                                sendingBubble
+                                    .id("sending")
+                            }
                         }
 
                         if let errorMessage {
@@ -218,6 +288,12 @@ struct AIChatPanelView: View {
                     scrollToBottom(proxy)
                 }
                 .onChange(of: isSending) { _, _ in
+                    scrollToBottom(proxy)
+                }
+                .onChange(of: streamingContent.count) { _, _ in
+                    scrollToBottom(proxy)
+                }
+                .onChange(of: streamingReasoning.count) { _, _ in
                     scrollToBottom(proxy)
                 }
                 .onChange(of: errorMessage) { _, _ in
@@ -255,7 +331,7 @@ struct AIChatPanelView: View {
     }
 
     @ViewBuilder
-    private func messageBubble(_ message: AIChatMessage) -> some View {
+    private func messageBubble(_ message: AIChatMessage, isLastAssistant: Bool) -> some View {
         let isUser = message.role == .user
 
         if isUser {
@@ -279,6 +355,19 @@ struct AIChatPanelView: View {
                             .foregroundStyle(.secondary)
 
                         Spacer(minLength: 8)
+
+                        if isLastAssistant {
+                            Button {
+                                regenerateLastResponse()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .help(L10n.aiChatRegenerate)
+                        }
+
                         Button {
                             copy(message.content)
                         } label: {
@@ -302,6 +391,39 @@ struct AIChatPanelView: View {
 
                 Spacer(minLength: 50)
             }
+        }
+    }
+
+    private var streamingAssistantBubble: some View {
+        let combined = Self.combinedAssistantContent(
+            content: streamingContent,
+            reasoning: streamingReasoning
+        )
+        return HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Text(L10n.aiChatAssistant)
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+
+                    ProgressView()
+                        .scaleEffect(0.55)
+                        .frame(width: 12, height: 12)
+
+                    Spacer(minLength: 8)
+                }
+
+                AIAssistantMessageContentView(content: combined, palette: palette)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(palette.surfaceBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(palette.surfaceStroke, lineWidth: 1)
+            )
+
+            Spacer(minLength: 50)
         }
     }
 
@@ -382,15 +504,26 @@ struct AIChatPanelView: View {
 
                 Spacer()
 
-                Button {
-                    sendInput()
-                } label: {
-                    Label(L10n.aiChatSend, systemImage: "paperplane.fill")
+                if isSending {
+                    Button {
+                        stopStreaming(persistPartial: true)
+                    } label: {
+                        Label(L10n.aiChatStop, systemImage: "stop.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(.red)
+                } else {
+                    Button {
+                        sendInput()
+                    } label: {
+                        Label(L10n.aiChatSend, systemImage: "paperplane.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(palette.preferencesAccent)
+                    .disabled(!canSend)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(palette.preferencesAccent)
-                .disabled(!canSend)
             }
         }
         .padding(12)
@@ -457,23 +590,160 @@ struct AIChatPanelView: View {
             AIChatMessage(role: .user, content: trimmed, imagePath: imagePath),
             to: conversationID
         )
+        startStreamingResponse(for: conversationID)
+    }
+
+    private func regenerateLastResponse() {
+        guard settings.isConfigured, !isSending,
+              let conversationID = historyStore.selectedConversationID,
+              historyStore.removeLastAssistantMessage(in: conversationID)
+        else { return }
+
+        errorMessage = nil
+        startStreamingResponse(for: conversationID)
+    }
+
+    private func startStreamingResponse(for conversationID: UUID) {
         let outgoingMessages = historyStore.messages(for: conversationID)
+        guard !outgoingMessages.isEmpty else { return }
+
+        let activeSettings = settings
+        streamingContent = ""
+        streamingReasoning = ""
         isSending = true
 
-        Task {
+        streamingTask?.cancel()
+        streamingTask = Task {
+            var accumulatedContent = ""
+            var accumulatedReasoning = ""
+
             do {
-                let response = try await service.send(messages: outgoingMessages, settings: settings)
-                await MainActor.run {
-                    historyStore.append(AIChatMessage(role: .assistant, content: response), to: conversationID)
-                    isSending = false
+                let stream = service.stream(messages: outgoingMessages, settings: activeSettings)
+                for try await chunk in stream {
+                    if Task.isCancelled { break }
+                    if !chunk.content.isEmpty {
+                        accumulatedContent += chunk.content
+                    }
+                    if !chunk.reasoning.isEmpty {
+                        accumulatedReasoning += chunk.reasoning
+                    }
+                    let snapshotContent = accumulatedContent
+                    let snapshotReasoning = accumulatedReasoning
+                    await MainActor.run {
+                        streamingContent = snapshotContent
+                        streamingReasoning = snapshotReasoning
+                    }
                 }
-            } catch {
+
+                guard !Task.isCancelled else { return }
+
+                let finalText = Self.combinedAssistantContent(
+                    content: accumulatedContent,
+                    reasoning: accumulatedReasoning
+                ).trimmingCharacters(in: .whitespacesAndNewlines)
+
                 await MainActor.run {
-                    errorMessage = error.localizedDescription
+                    guard !Task.isCancelled else { return }
+                    if !finalText.isEmpty {
+                        historyStore.append(
+                            AIChatMessage(role: .assistant, content: finalText),
+                            to: conversationID
+                        )
+                    }
+                    streamingContent = ""
+                    streamingReasoning = ""
                     isSending = false
+                    streamingTask = nil
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    guard !Task.isCancelled else { return }
+                    let partialText = Self.combinedAssistantContent(
+                        content: accumulatedContent,
+                        reasoning: accumulatedReasoning
+                    ).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !partialText.isEmpty {
+                        historyStore.append(
+                            AIChatMessage(role: .assistant, content: partialText),
+                            to: conversationID
+                        )
+                    }
+                    errorMessage = error.localizedDescription
+                    streamingContent = ""
+                    streamingReasoning = ""
+                    isSending = false
+                    streamingTask = nil
                 }
             }
         }
+    }
+
+    private func stopStreaming(persistPartial: Bool) {
+        guard isSending else { return }
+        let conversationID = historyStore.selectedConversationID
+        let partialText = Self.combinedAssistantContent(
+            content: streamingContent,
+            reasoning: streamingReasoning
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        streamingTask?.cancel()
+        streamingTask = nil
+        streamingContent = ""
+        streamingReasoning = ""
+        isSending = false
+
+        if persistPartial, let conversationID, !partialText.isEmpty {
+            historyStore.append(
+                AIChatMessage(role: .assistant, content: partialText),
+                to: conversationID
+            )
+        }
+    }
+
+    private func loadAvailableModelsIfNeeded() {
+        guard settings.isConfigured, availableModels.isEmpty, !isLoadingModels else { return }
+        loadAvailableModels(force: false)
+    }
+
+    private func loadAvailableModels(force: Bool) {
+        guard settings.isConfigured else { return }
+        if !force, !availableModels.isEmpty { return }
+        let activeSettings = settings
+        isLoadingModels = true
+        Task {
+            do {
+                let models = try await service.fetchModels(settings: activeSettings)
+                await MainActor.run {
+                    availableModels = models
+                    isLoadingModels = false
+                }
+            } catch {
+                await MainActor.run {
+                    isLoadingModels = false
+                }
+            }
+        }
+    }
+
+    private func selectModel(_ model: String) {
+        guard !isSending, viewModel.settings.ai.model != model else { return }
+        viewModel.settings.ai.model = model
+    }
+
+    private static func combinedAssistantContent(content: String, reasoning: String) -> String {
+        let trimmedReasoning = reasoning.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedReasoning.isEmpty,
+              !content.localizedCaseInsensitiveContains("<think>")
+        else {
+            return content
+        }
+        if content.isEmpty {
+            return "<think>\n\(trimmedReasoning)\n</think>"
+        }
+        return "<think>\n\(trimmedReasoning)\n</think>\n\n\(content)"
     }
 
     private func startNewConversation() {
@@ -502,7 +772,8 @@ struct AIChatPanelView: View {
                 if errorMessage != nil {
                     proxy.scrollTo("error", anchor: .bottom)
                 } else if isSending {
-                    proxy.scrollTo("sending", anchor: .bottom)
+                    let targetID = (!streamingContent.isEmpty || !streamingReasoning.isEmpty) ? "streaming" : "sending"
+                    proxy.scrollTo(targetID, anchor: .bottom)
                 } else if let last = messages.last {
                     proxy.scrollTo(last.id, anchor: .bottom)
                 }
@@ -687,7 +958,13 @@ private struct AIParsedAssistantMessage {
         let nsContent = content as NSString
         let fullRange = NSRange(location: 0, length: nsContent.length)
         let matches = regex.matches(in: content, range: fullRange)
-        guard !matches.isEmpty else {
+        if matches.isEmpty {
+            // Handle an unclosed <think> block during live streaming.
+            if let openRange = content.range(of: "<think>", options: .caseInsensitive) {
+                let before = String(content[..<openRange.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let openThinking = String(content[openRange.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                return AIParsedAssistantMessage(thinking: openThinking, answer: before)
+            }
             return AIParsedAssistantMessage(thinking: "", answer: content.trimmingCharacters(in: .whitespacesAndNewlines))
         }
 

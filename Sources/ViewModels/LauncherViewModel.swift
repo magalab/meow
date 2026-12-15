@@ -589,6 +589,13 @@ final class LauncherViewModel: ObservableObject {
         settings = updated
     }
 
+    func updateAIChatHotkey(keyCode: UInt32, modifiers: UInt32) {
+        var updated = settings
+        updated.aiChatHotkeyKeyCode = keyCode
+        updated.aiChatHotkeyModifiers = modifiers
+        settings = updated
+    }
+
     func activate(_ item: SearchItem) {
         switch item {
         case let .app(app):

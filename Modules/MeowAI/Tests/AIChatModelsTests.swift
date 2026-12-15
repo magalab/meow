@@ -115,3 +115,37 @@ func aiClientSendsAndParsesChatCompletion() async throws {
         #expect(error == .requestFailed(statusCode: 401))
     }
 }
+
+@Test("AI client encodes stream flag and parses SSE chunks with reasoning")
+func aiClientStreamsAndParsesSSELines() throws {
+    let client = AIChatClient(
+        imageDataURLProvider: { _, _ in "" },
+        httpFailureLogger: { _, _, _ in }
+    )
+    let streamBody = try client.requestBody(
+        messages: [AIChatMessage(role: .user, content: "Hi")],
+        settings: .default,
+        stream: true
+    )
+    let streamObject = try #require(JSONSerialization.jsonObject(with: streamBody) as? [String: Any])
+    #expect(streamObject["stream"] as? Bool == true)
+
+    let contentChunk = AIChatClient.parseSSELine(
+        #"data: {"choices":[{"delta":{"content":"Hello"}}]}"#
+    )
+    #expect(contentChunk == AIChatStreamChunk(content: "Hello", reasoning: ""))
+
+    let reasoningChunk = AIChatClient.parseSSELine(
+        #"data: {"choices":[{"delta":{"reasoning_content":"Step 1"}}]}"#
+    )
+    #expect(reasoningChunk == AIChatStreamChunk(content: "", reasoning: "Step 1"))
+
+    let altReasoningChunk = AIChatClient.parseSSELine(
+        #"data: {"choices":[{"delta":{"reasoning":"Step 2"}}]}"#
+    )
+    #expect(altReasoningChunk == AIChatStreamChunk(content: "", reasoning: "Step 2"))
+
+    #expect(AIChatClient.parseSSELine("data: [DONE]") == nil)
+    #expect(AIChatClient.parseSSELine(": keep-alive") == nil)
+    #expect(AIChatClient.parseSSELine(#"data: {"choices":[{"delta":{}}]}"#) == nil)
+}

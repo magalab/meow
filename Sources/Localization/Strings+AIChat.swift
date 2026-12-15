@@ -83,6 +83,38 @@ extension L10n {
         loc("ai.chat.send")
     }
 
+    static var aiChatStop: String {
+        loc("ai.chat.stop")
+    }
+
+    static var aiChatRegenerate: String {
+        loc("ai.chat.regenerate")
+    }
+
+    static var aiChatModelSwitch: String {
+        loc("ai.chat.model.switch")
+    }
+
+    static var aiChatModelRefresh: String {
+        loc("ai.chat.model.refresh")
+    }
+
+    static var aiChatModelLoading: String {
+        loc("ai.chat.model.loading")
+    }
+
+    static var aiChatModelSettings: String {
+        loc("ai.chat.model.settings")
+    }
+
+    static var aiChatHotkeyTitle: String {
+        loc("ai.chat.hotkey.title")
+    }
+
+    static var aiChatHotkeySubtitle: String {
+        loc("ai.chat.hotkey.subtitle")
+    }
+
     static var aiClipboardPrompt: String {
         loc("ai.clipboard.prompt")
     }

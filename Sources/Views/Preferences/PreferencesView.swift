@@ -731,6 +731,19 @@ struct PreferencesView: View {
                 ) { keyCode, modifiers in
                     viewModel.updateColorPickerHotkey(keyCode: keyCode, modifiers: modifiers)
                 }
+
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.aiChatHotkeyTitle,
+                    subtitle: L10n.aiChatHotkeySubtitle,
+                    symbol: "sparkles",
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.aiChatHotkeyKeyCode,
+                    modifiers: viewModel.settings.aiChatHotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateAIChatHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
             }
 
             if let finderHotkeyRegistrationError = viewModel.finderHotkeyRegistrationError {

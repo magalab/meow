@@ -20,6 +20,7 @@ final class AppHotkeyRouter {
         var toggleQuickTerminal: @MainActor () -> Void = {}
         var toggleScratchpad: @MainActor () -> Void = {}
         var pickScreenColor: @MainActor () -> Void = {}
+        var openAIChat: @MainActor () -> Void = {}
         let speechPressed: @MainActor () -> Void
         let speechReleased: @MainActor () -> Void
         let setFinderRegistrationError: @MainActor (String?) -> Void
@@ -82,6 +83,8 @@ final class AppHotkeyRouter {
             actions.toggleScratchpad()
         case .pickScreenColor:
             actions.pickScreenColor()
+        case .openAIChat:
+            actions.openAIChat()
         #if MEOW_VOICE
         case .speechPressed:
             actions.speechPressed()
@@ -157,6 +160,9 @@ final class AppHotkeyRouter {
         case .colorPicker:
             settings.colorPickerHotkeyKeyCode = keyCode
             settings.colorPickerHotkeyModifiers = modifiers
+        case .aiChat:
+            settings.aiChatHotkeyKeyCode = keyCode
+            settings.aiChatHotkeyModifiers = modifiers
         #if MEOW_VOICE
         case .speech:
             settings.speech.hotkeyKeyCode = keyCode

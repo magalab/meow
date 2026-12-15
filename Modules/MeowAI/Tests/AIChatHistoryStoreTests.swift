@@ -75,6 +75,23 @@ func aiChatHistoryMigratesLegacyFile() throws {
     #expect(!FileManager.default.fileExists(atPath: legacyURL.path))
 }
 
+@Test("Removing the last assistant message supports regeneration without removing user prompts")
+@MainActor
+func aiChatHistoryRemovesOnlyTrailingAssistantMessage() throws {
+    let root = aiChatHistoryTestRoot()
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let store = AIChatHistoryStore(appSupportMeowURL: root)
+    let id = store.createConversation()
+    store.append(AIChatMessage(role: .user, content: "Explain Swift 6"), to: id)
+    store.append(AIChatMessage(role: .assistant, content: "First attempt"), to: id)
+
+    #expect(store.removeLastAssistantMessage(in: id) == true)
+    #expect(store.messages(for: id).map(\.role) == [.user])
+    #expect(store.removeLastAssistantMessage(in: id) == false)
+    #expect(store.messages(for: id).map(\.content) == ["Explain Swift 6"])
+}
+
 private func aiChatHistoryTestRoot() -> URL {
     FileManager.default.temporaryDirectory
         .appendingPathComponent("Meow-AIHistory-Module-Test-\(UUID().uuidString)", isDirectory: true)
