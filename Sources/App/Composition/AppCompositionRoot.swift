@@ -68,6 +68,19 @@ final class AppCompositionRoot {
                     settings: self.viewModel.settings.quickTerminal,
                     theme: self.viewModel.settings.theme
                 )
+            },
+            handleColorPicker: { [weak self] in
+                guard let self else { return }
+                self.launcherCoordinator.hide()
+                self.colorPickerService.pickColor(theme: self.viewModel.settings.theme)
+            },
+            handleScratchpadToggle: { [weak self] in
+                guard let self else { return }
+                self.launcherCoordinator.hide()
+                self.scratchpadService.toggle(
+                    settings: self.viewModel.settings.scratchpad,
+                    theme: self.viewModel.settings.theme
+                )
             }
         )
     )
@@ -99,6 +112,12 @@ final class AppCompositionRoot {
     private lazy var quickTerminalService: QuickTerminalService = {
         quickTerminalServiceLoaded = true
         return QuickTerminalService()
+    }()
+    private lazy var colorPickerService = ColorPickerService()
+    private var scratchpadServiceLoaded = false
+    private lazy var scratchpadService: ScratchpadService = {
+        scratchpadServiceLoaded = true
+        return ScratchpadService()
     }()
     private var healthReminderServiceLoaded = false
     private var healthReminderService: HealthReminderService {
@@ -628,6 +647,12 @@ final class AppCompositionRoot {
                         theme: settings.theme
                     )
                 }
+                if self.scratchpadServiceLoaded {
+                    self.scratchpadService.updateSettings(
+                        settings.scratchpad,
+                        theme: settings.theme
+                    )
+                }
             },
             applySpeechSettings: { [weak self] settings in
                 #if MEOW_VOICE
@@ -793,6 +818,10 @@ final class AppCompositionRoot {
             shutdownQuickTerminal: { [weak self] in
                 guard let self, self.quickTerminalServiceLoaded else { return }
                 self.quickTerminalService.shutdown()
+            },
+            shutdownScratchpad: { [weak self] in
+                guard let self, self.scratchpadServiceLoaded else { return }
+                self.scratchpadService.shutdown()
             },
             unregisterHotkeys: { [weak self] in
                 self?.hotkeyCoordinator.unregister()
@@ -984,6 +1013,17 @@ final class AppCompositionRoot {
                     theme: self.viewModel.settings.theme
                 )
             },
+            toggleScratchpad: { [weak self] in
+                guard let self else { return }
+                self.scratchpadService.toggle(
+                    settings: self.viewModel.settings.scratchpad,
+                    theme: self.viewModel.settings.theme
+                )
+            },
+            pickScreenColor: { [weak self] in
+                guard let self else { return }
+                self.colorPickerService.pickColor(theme: self.viewModel.settings.theme)
+            },
             speechPressed: { [weak self] in
                 #if MEOW_VOICE
                 self?.speechRecognitionService.hotkeyPressed()
@@ -1002,6 +1042,9 @@ final class AppCompositionRoot {
             },
             setQuickTerminalRegistrationError: { [weak self] in
                 self?.viewModel.setQuickTerminalHotkeyRegistrationError($0)
+            },
+            setScratchpadRegistrationError: { [weak self] in
+                self?.viewModel.setScratchpadHotkeyRegistrationError($0)
             },
             presentTextActionsHotkeyConflict: { [weak self] keyCode, modifiers in
                 self?.textActionCoordinator.presentTextActionsHotkeyConflict(

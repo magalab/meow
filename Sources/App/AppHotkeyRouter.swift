@@ -18,11 +18,14 @@ final class AppHotkeyRouter {
         let toggleRecordingMagnifier: @MainActor () -> Void
         let toggleWhiteboard: @MainActor () -> Void
         var toggleQuickTerminal: @MainActor () -> Void = {}
+        var toggleScratchpad: @MainActor () -> Void = {}
+        var pickScreenColor: @MainActor () -> Void = {}
         let speechPressed: @MainActor () -> Void
         let speechReleased: @MainActor () -> Void
         let setFinderRegistrationError: @MainActor (String?) -> Void
         let setWhiteboardRegistrationError: @MainActor (String?) -> Void
         var setQuickTerminalRegistrationError: @MainActor (String?) -> Void = { _ in }
+        var setScratchpadRegistrationError: @MainActor (String?) -> Void = { _ in }
         let presentTextActionsHotkeyConflict: @MainActor (UInt32, UInt32) -> Void
     }
 
@@ -75,6 +78,10 @@ final class AppHotkeyRouter {
             actions.toggleWhiteboard()
         case .toggleQuickTerminal:
             actions.toggleQuickTerminal()
+        case .toggleScratchpad:
+            actions.toggleScratchpad()
+        case .pickScreenColor:
+            actions.pickScreenColor()
         #if MEOW_VOICE
         case .speechPressed:
             actions.speechPressed()
@@ -144,6 +151,12 @@ final class AppHotkeyRouter {
         case .quickTerminal:
             settings.quickTerminal.hotkeyKeyCode = keyCode
             settings.quickTerminal.hotkeyModifiers = modifiers
+        case .scratchpad:
+            settings.scratchpad.hotkeyKeyCode = keyCode
+            settings.scratchpad.hotkeyModifiers = modifiers
+        case .colorPicker:
+            settings.colorPickerHotkeyKeyCode = keyCode
+            settings.colorPickerHotkeyModifiers = modifiers
         #if MEOW_VOICE
         case .speech:
             settings.speech.hotkeyKeyCode = keyCode
@@ -161,6 +174,8 @@ final class AppHotkeyRouter {
             actions.setWhiteboardRegistrationError(nil)
         case .quickTerminal:
             actions.setQuickTerminalRegistrationError(nil)
+        case .scratchpad:
+            actions.setScratchpadRegistrationError(nil)
         default:
             break
         }
@@ -180,6 +195,8 @@ final class AppHotkeyRouter {
             actions.setWhiteboardRegistrationError(String(format: L10n.whiteboardHotkeyError, status))
         case .quickTerminal:
             actions.setQuickTerminalRegistrationError(String(format: L10n.quickTerminalHotkeyError, status))
+        case .scratchpad:
+            actions.setScratchpadRegistrationError(String(format: L10n.scratchpadHotkeyError, status))
         default:
             break
         }

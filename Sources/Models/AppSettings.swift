@@ -176,12 +176,21 @@ struct AppSettings: Codable {
         get { hotkeys.textActionsModifiers }
         set { hotkeys.textActionsModifiers = newValue }
     }
+    var colorPickerHotkeyKeyCode: UInt32 {
+        get { hotkeys.colorPickerKeyCode }
+        set { hotkeys.colorPickerKeyCode = newValue }
+    }
+    var colorPickerHotkeyModifiers: UInt32 {
+        get { hotkeys.colorPickerModifiers }
+        set { hotkeys.colorPickerModifiers = newValue }
+    }
     var ai: AISettings
     var fileHosting: FileHostSettings
     var screenshot: ScreenshotSettings
     var recording: RecordingSettings
     var whiteboard: WhiteboardSettings
     var quickTerminal: QuickTerminalSettings
+    var scratchpad: ScratchpadSettings
     var speech: SpeechSettings
     var healthReminder: HealthReminderSettings
     var keepAwake: KeepAwakeSettings
@@ -254,6 +263,8 @@ struct AppSettings: Codable {
         translateHotkeyModifiers: UInt32,
         textActionsHotkeyKeyCode: UInt32 = 7,
         textActionsHotkeyModifiers: UInt32 = 2048,
+        colorPickerHotkeyKeyCode: UInt32 = HotkeySettings.defaultColorPickerKeyCode,
+        colorPickerHotkeyModifiers: UInt32 = HotkeySettings.defaultColorPickerModifiers,
         language: AppLanguage,
         theme: AppTheme,
         dateIconStyle: DateIconStyle = .pawPrint,
@@ -264,6 +275,7 @@ struct AppSettings: Codable {
         recording: RecordingSettings = .default,
         whiteboard: WhiteboardSettings = .default,
         quickTerminal: QuickTerminalSettings = .default,
+        scratchpad: ScratchpadSettings = .default,
         speech: SpeechSettings = .default,
         healthReminder: HealthReminderSettings = .default,
         keepAwake: KeepAwakeSettings = .default,
@@ -307,7 +319,9 @@ struct AppSettings: Codable {
             translateKeyCode: translateHotkeyKeyCode,
             translateModifiers: translateHotkeyModifiers,
             textActionsKeyCode: textActionsHotkeyKeyCode,
-            textActionsModifiers: textActionsHotkeyModifiers
+            textActionsModifiers: textActionsHotkeyModifiers,
+            colorPickerKeyCode: colorPickerHotkeyKeyCode,
+            colorPickerModifiers: colorPickerHotkeyModifiers
         )
         self.ai = ai
         self.fileHosting = fileHosting
@@ -315,6 +329,7 @@ struct AppSettings: Codable {
         self.recording = recording
         self.whiteboard = whiteboard
         self.quickTerminal = quickTerminal
+        self.scratchpad = scratchpad
         self.speech = speech
         self.healthReminder = healthReminder
         self.keepAwake = keepAwake
@@ -376,6 +391,8 @@ extension AppSettings {
         case translateHotkeyModifiers
         case textActionsHotkeyKeyCode
         case textActionsHotkeyModifiers
+        case colorPickerHotkeyKeyCode
+        case colorPickerHotkeyModifiers
         case language
         case theme
         case dateIconStyle
@@ -386,6 +403,7 @@ extension AppSettings {
         case recording
         case whiteboard
         case quickTerminal
+        case scratchpad
         case speech
         case healthReminder
         case keepAwake
@@ -444,7 +462,11 @@ extension AppSettings {
             textActionsKeyCode: try container.decodeIfPresent(UInt32.self, forKey: .textActionsHotkeyKeyCode)
                 ?? HotkeySettings.default.textActionsKeyCode,
             textActionsModifiers: try container.decodeIfPresent(UInt32.self, forKey: .textActionsHotkeyModifiers)
-                ?? HotkeySettings.default.textActionsModifiers
+                ?? HotkeySettings.default.textActionsModifiers,
+            colorPickerKeyCode: try container.decodeIfPresent(UInt32.self, forKey: .colorPickerHotkeyKeyCode)
+                ?? HotkeySettings.default.colorPickerKeyCode,
+            colorPickerModifiers: try container.decodeIfPresent(UInt32.self, forKey: .colorPickerHotkeyModifiers)
+                ?? HotkeySettings.default.colorPickerModifiers
         )
         appearance = AppearanceSettings(
             language: try container.decodeIfPresent(AppLanguage.self, forKey: .language)
@@ -474,6 +496,10 @@ extension AppSettings {
             QuickTerminalSettings.self,
             forKey: .quickTerminal
         ) ?? Self.default.quickTerminal
+        scratchpad = try container.decodeIfPresent(
+            ScratchpadSettings.self,
+            forKey: .scratchpad
+        ) ?? Self.default.scratchpad
         speech = try container.decodeIfPresent(SpeechSettings.self, forKey: .speech) ?? Self.default.speech
         healthReminder = try container.decodeIfPresent(
             HealthReminderSettings.self,
@@ -553,6 +579,8 @@ extension AppSettings {
         try container.encode(translateHotkeyModifiers, forKey: .translateHotkeyModifiers)
         try container.encode(textActionsHotkeyKeyCode, forKey: .textActionsHotkeyKeyCode)
         try container.encode(textActionsHotkeyModifiers, forKey: .textActionsHotkeyModifiers)
+        try container.encode(colorPickerHotkeyKeyCode, forKey: .colorPickerHotkeyKeyCode)
+        try container.encode(colorPickerHotkeyModifiers, forKey: .colorPickerHotkeyModifiers)
         try container.encode(language, forKey: .language)
         try container.encode(theme, forKey: .theme)
         try container.encode(dateIconStyle, forKey: .dateIconStyle)
@@ -563,6 +591,7 @@ extension AppSettings {
         try container.encode(recording, forKey: .recording)
         try container.encode(whiteboard, forKey: .whiteboard)
         try container.encode(quickTerminal, forKey: .quickTerminal)
+        try container.encode(scratchpad, forKey: .scratchpad)
         try container.encode(speech, forKey: .speech)
         try container.encode(healthReminder, forKey: .healthReminder)
         try container.encode(keepAwake, forKey: .keepAwake)

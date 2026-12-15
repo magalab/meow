@@ -1,3 +1,4 @@
+import Carbon
 import Foundation
 
 struct HotkeySettings: Codable, Equatable, Sendable {
@@ -9,6 +10,35 @@ struct HotkeySettings: Codable, Equatable, Sendable {
     var translateModifiers: UInt32
     var textActionsKeyCode: UInt32
     var textActionsModifiers: UInt32
+    var colorPickerKeyCode: UInt32
+    var colorPickerModifiers: UInt32
+
+    static let defaultColorPickerKeyCode: UInt32 = UInt32(kVK_ANSI_C)
+    static let defaultColorPickerModifiers: UInt32 = UInt32(optionKey | shiftKey)
+
+    init(
+        launcherKeyCode: UInt32,
+        launcherModifiers: UInt32,
+        finderKeyCode: UInt32,
+        finderModifiers: UInt32,
+        translateKeyCode: UInt32,
+        translateModifiers: UInt32,
+        textActionsKeyCode: UInt32,
+        textActionsModifiers: UInt32,
+        colorPickerKeyCode: UInt32 = defaultColorPickerKeyCode,
+        colorPickerModifiers: UInt32 = defaultColorPickerModifiers
+    ) {
+        self.launcherKeyCode = launcherKeyCode
+        self.launcherModifiers = launcherModifiers
+        self.finderKeyCode = finderKeyCode
+        self.finderModifiers = finderModifiers
+        self.translateKeyCode = translateKeyCode
+        self.translateModifiers = translateModifiers
+        self.textActionsKeyCode = textActionsKeyCode
+        self.textActionsModifiers = textActionsModifiers
+        self.colorPickerKeyCode = colorPickerKeyCode
+        self.colorPickerModifiers = colorPickerModifiers
+    }
 
     static let `default` = HotkeySettings(
         launcherKeyCode: 49,
@@ -18,6 +48,8 @@ struct HotkeySettings: Codable, Equatable, Sendable {
         translateKeyCode: 2,
         translateModifiers: 2048,
         textActionsKeyCode: 7,
-        textActionsModifiers: 2048
+        textActionsModifiers: 2048,
+        colorPickerKeyCode: defaultColorPickerKeyCode,
+        colorPickerModifiers: defaultColorPickerModifiers
     )
 }

@@ -20,6 +20,8 @@ final class AppHotkeyCoordinator {
         case uploadScreenshot
         case toggleWhiteboard
         case toggleQuickTerminal
+        case toggleScratchpad
+        case pickScreenColor
         #if MEOW_VOICE
         case speechPressed
         case speechReleased
@@ -46,6 +48,8 @@ final class AppHotkeyCoordinator {
         case upload
         case whiteboard
         case quickTerminal
+        case scratchpad
+        case colorPicker
         #if MEOW_VOICE
         case speech
         #endif
@@ -176,6 +180,19 @@ final class AppHotkeyCoordinator {
         applyUpload(settings.fileHosting, actions: actions)
         applyWhiteboard(settings.whiteboard, actions: actions)
         applyQuickTerminal(settings.quickTerminal, actions: actions)
+        applyScratchpad(settings.scratchpad, actions: actions)
+        register(
+            hotkeyService.registerColorPickerHotkey(
+                keyCode: settings.colorPickerHotkeyKeyCode,
+                modifiers: settings.colorPickerHotkeyModifiers,
+                action: callback(.pickScreenColor, actions)
+            ),
+            kind: .colorPicker,
+            name: "color picker",
+            keyCode: settings.colorPickerHotkeyKeyCode,
+            modifiers: settings.colorPickerHotkeyModifiers,
+            actions: actions
+        )
     }
 
     private func applyScreenshot(_ settings: ScreenshotSettings, actions: Actions) {
@@ -430,6 +447,27 @@ final class AppHotkeyCoordinator {
             ),
             kind: .quickTerminal,
             name: "quick terminal",
+            keyCode: settings.hotkeyKeyCode,
+            modifiers: settings.hotkeyModifiers,
+            actions: actions
+        )
+    }
+
+    private func applyScratchpad(_ settings: ScratchpadSettings, actions: Actions) {
+        guard settings.enabled else {
+            hotkeyService.unregisterScratchpadHotkey()
+            forget([.scratchpad])
+            return
+        }
+
+        register(
+            hotkeyService.registerScratchpadHotkey(
+                keyCode: settings.hotkeyKeyCode,
+                modifiers: settings.hotkeyModifiers,
+                action: callback(.toggleScratchpad, actions)
+            ),
+            kind: .scratchpad,
+            name: "scratchpad",
             keyCode: settings.hotkeyKeyCode,
             modifiers: settings.hotkeyModifiers,
             actions: actions

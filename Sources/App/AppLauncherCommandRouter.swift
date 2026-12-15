@@ -13,6 +13,8 @@ final class AppLauncherCommandRouter {
         let handleWhiteboardCommand: @MainActor (WhiteboardCommand) -> Void
         let handleKeepAwakeCommand: @MainActor () -> Void
         var handleQuickTerminalToggle: @MainActor () -> Void = {}
+        var handleColorPicker: @MainActor () -> Void = {}
+        var handleScratchpadToggle: @MainActor () -> Void = {}
     }
 
     private let actions: Actions
@@ -31,5 +33,7 @@ final class AppLauncherCommandRouter {
         viewModel.onWhiteboardCommand = { [actions] in actions.handleWhiteboardCommand($0) }
         viewModel.onKeepAwakeCommand = { [actions] in actions.handleKeepAwakeCommand() }
         viewModel.onToggleQuickTerminal = { [actions] in actions.handleQuickTerminalToggle() }
+        viewModel.onPickScreenColor = { [actions] in actions.handleColorPicker() }
+        viewModel.onToggleScratchpad = { [actions] in actions.handleScratchpadToggle() }
     }
 }

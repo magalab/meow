@@ -219,6 +219,26 @@ final class HotkeyService: @unchecked Sendable {
         unregisterHotkey(id: 21)
     }
 
+    func registerScratchpadHotkey(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        action: @escaping () -> Void
+    ) -> RegistrationResult {
+        registerHotkey(id: 22, keyCode: keyCode, modifiers: modifiers, pressedAction: action)
+    }
+
+    func unregisterScratchpadHotkey() {
+        unregisterHotkey(id: 22)
+    }
+
+    func registerColorPickerHotkey(
+        keyCode: UInt32,
+        modifiers: UInt32,
+        action: @escaping () -> Void
+    ) -> RegistrationResult {
+        registerHotkey(id: 23, keyCode: keyCode, modifiers: modifiers, pressedAction: action)
+    }
+
     func unregisterScreenshotHotkeys() {
         unregisterHotkey(id: 4)
         unregisterHotkey(id: 5)

@@ -9,6 +9,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     case clipboard
     case whiteboard
     case quickTerminal
+    case scratchpad
     case screenshot
     case recording
     case history
@@ -31,6 +32,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .clipboard: return L10n.prefsSectionClipboard
         case .whiteboard: return L10n.prefsSectionWhiteboard
         case .quickTerminal: return L10n.prefsSectionQuickTerminal
+        case .scratchpad: return L10n.prefsSectionScratchpad
         case .screenshot: return L10n.prefsSectionScreenshot
         case .recording: return L10n.prefsSectionRecording
         case .history: return L10n.prefsSectionHistory
@@ -51,6 +53,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .clipboard: return "clipboard"
         case .whiteboard: return "scribble.variable"
         case .quickTerminal: return "terminal"
+        case .scratchpad: return "note.text"
         case .screenshot: return "camera.viewfinder"
         case .recording: return "record.circle"
         case .history: return "clock.arrow.circlepath"
@@ -84,7 +87,7 @@ private enum PreferenceSidebarGroup: Int, CaseIterable, Identifiable {
         case .intelligence:
             return includesVoice ? [.ai, .speech] : [.ai]
         case .utilities:
-            return [.quickTerminal, .whiteboard, .authenticator, .systemMonitor, .health]
+            return [.quickTerminal, .scratchpad, .whiteboard, .authenticator, .systemMonitor, .health]
         case .system:
             return [.about]
         }
@@ -371,6 +374,15 @@ struct PreferencesView: View {
                 settings: Binding(
                     get: { viewModel.settings.quickTerminal },
                     set: { viewModel.settings.quickTerminal = $0 }
+                )
+            )
+        case .scratchpad:
+            ScratchpadPreferencesView(
+                theme: viewModel.settings.theme,
+                hotkeyRegistrationError: viewModel.scratchpadHotkeyRegistrationError,
+                settings: Binding(
+                    get: { viewModel.settings.scratchpad },
+                    set: { viewModel.settings.scratchpad = $0 }
                 )
             )
         case .authenticator:
@@ -705,6 +717,19 @@ struct PreferencesView: View {
                     modifiers: viewModel.settings.textActionsHotkeyModifiers
                 ) { keyCode, modifiers in
                     viewModel.updateTextActionsHotkey(keyCode: keyCode, modifiers: modifiers)
+                }
+
+                PreferenceGroupDivider()
+
+                PreferenceHotkeyRecorderRow(
+                    title: L10n.colorPickerHotkeyTitle,
+                    subtitle: L10n.colorPickerHotkeySubtitle,
+                    symbol: "eyedropper",
+                    theme: viewModel.settings.theme,
+                    keyCode: viewModel.settings.colorPickerHotkeyKeyCode,
+                    modifiers: viewModel.settings.colorPickerHotkeyModifiers
+                ) { keyCode, modifiers in
+                    viewModel.updateColorPickerHotkey(keyCode: keyCode, modifiers: modifiers)
                 }
             }
 

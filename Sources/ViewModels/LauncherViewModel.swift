@@ -27,6 +27,7 @@ final class LauncherViewModel: ObservableObject {
     @Published private(set) var finderHotkeyRegistrationError: String?
     @Published private(set) var whiteboardHotkeyRegistrationError: String?
     @Published private(set) var quickTerminalHotkeyRegistrationError: String?
+    @Published private(set) var scratchpadHotkeyRegistrationError: String?
     @Published var settingsPersistenceError: String?
     @Published private(set) var keepAwakeState: KeepAwakeState = .idle
     @Published var settings: AppSettings {
@@ -55,6 +56,8 @@ final class LauncherViewModel: ObservableObject {
     var onRecordingCommand: ((RecordingCommand) -> Void)?
     var onWhiteboardCommand: ((WhiteboardCommand) -> Void)?
     var onToggleQuickTerminal: (() -> Void)?
+    var onPickScreenColor: (() -> Void)?
+    var onToggleScratchpad: (() -> Void)?
     var onKeepAwakeCommand: (() -> Void)?
     var onPinClipboardImage: ((ImageClipboardContent) -> Void)?
     var onRecognizeClipboardImage: ((ImageClipboardContent) -> Void)?
@@ -193,6 +196,28 @@ final class LauncherViewModel: ObservableObject {
                         keywords: ["whiteboard", "screenshot", "image", "白板", "截图", "图片"]
                     ),
                 ],
+                at: min(2, entries.count)
+            )
+        }
+        entries.insert(
+            CommandEntry(
+                id: "meow.colorPicker",
+                title: L10n.colorPickerTitle,
+                subtitle: L10n.colorPickerLauncherSubtitle,
+                keywords: ["color", "picker", "eyedropper", "hex", "rgb", "hsl", "swatch",
+                           "取色", "取色器", "吸管", "颜色", "色值"]
+            ),
+            at: min(2, entries.count)
+        )
+        if settings.scratchpad.enabled {
+            entries.insert(
+                CommandEntry(
+                    id: "meow.scratchpad",
+                    title: L10n.scratchpadTitle,
+                    subtitle: L10n.scratchpadLauncherSubtitle,
+                    keywords: ["scratchpad", "note", "notes", "pad", "editor", "text", "draft", "memo",
+                               "草稿", "草稿纸", "便签", "记事本", "编辑器"]
+                ),
                 at: min(2, entries.count)
             )
         }
@@ -534,6 +559,10 @@ final class LauncherViewModel: ObservableObject {
         quickTerminalHotkeyRegistrationError = message
     }
 
+    func setScratchpadHotkeyRegistrationError(_ message: String?) {
+        scratchpadHotkeyRegistrationError = message
+    }
+
     func setFinderHotkeyRegistrationError(_ message: String?) {
         finderHotkeyRegistrationError = message
     }
@@ -549,6 +578,13 @@ final class LauncherViewModel: ObservableObject {
         var updated = settings
         updated.textActionsHotkeyKeyCode = keyCode
         updated.textActionsHotkeyModifiers = modifiers
+        settings = updated
+    }
+
+    func updateColorPickerHotkey(keyCode: UInt32, modifiers: UInt32) {
+        var updated = settings
+        updated.colorPickerHotkeyKeyCode = keyCode
+        updated.colorPickerHotkeyModifiers = modifiers
         settings = updated
     }
 
@@ -584,6 +620,10 @@ final class LauncherViewModel: ObservableObject {
             onOpenAuthenticator?()
         case "meow.quickTerminal":
             onToggleQuickTerminal?()
+        case "meow.colorPicker":
+            onPickScreenColor?()
+        case "meow.scratchpad":
+            onToggleScratchpad?()
         case "meow.upload.clipboard":
             onUploadClipboard?()
         case "meow.health.start":
