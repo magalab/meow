@@ -8,6 +8,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     case general
     case clipboard
     case whiteboard
+    case quickTerminal
     case screenshot
     case recording
     case history
@@ -29,6 +30,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .general: return L10n.prefsSectionGeneral
         case .clipboard: return L10n.prefsSectionClipboard
         case .whiteboard: return L10n.prefsSectionWhiteboard
+        case .quickTerminal: return L10n.prefsSectionQuickTerminal
         case .screenshot: return L10n.prefsSectionScreenshot
         case .recording: return L10n.prefsSectionRecording
         case .history: return L10n.prefsSectionHistory
@@ -48,6 +50,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .clipboard: return "clipboard"
         case .whiteboard: return "scribble.variable"
+        case .quickTerminal: return "terminal"
         case .screenshot: return "camera.viewfinder"
         case .recording: return "record.circle"
         case .history: return "clock.arrow.circlepath"
@@ -81,7 +84,7 @@ private enum PreferenceSidebarGroup: Int, CaseIterable, Identifiable {
         case .intelligence:
             return includesVoice ? [.ai, .speech] : [.ai]
         case .utilities:
-            return [.whiteboard, .authenticator, .systemMonitor, .health]
+            return [.quickTerminal, .whiteboard, .authenticator, .systemMonitor, .health]
         case .system:
             return [.about]
         }
@@ -359,6 +362,15 @@ struct PreferencesView: View {
                 settings: Binding(
                     get: { viewModel.settings.whiteboard },
                     set: { viewModel.settings.whiteboard = $0 }
+                )
+            )
+        case .quickTerminal:
+            QuickTerminalPreferencesView(
+                theme: viewModel.settings.theme,
+                hotkeyRegistrationError: viewModel.quickTerminalHotkeyRegistrationError,
+                settings: Binding(
+                    get: { viewModel.settings.quickTerminal },
+                    set: { viewModel.settings.quickTerminal = $0 }
                 )
             )
         case .authenticator:

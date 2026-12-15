@@ -19,6 +19,7 @@ final class AppHotkeyCoordinator {
         case toggleRecordingMagnifier
         case uploadScreenshot
         case toggleWhiteboard
+        case toggleQuickTerminal
         #if MEOW_VOICE
         case speechPressed
         case speechReleased
@@ -44,6 +45,7 @@ final class AppHotkeyCoordinator {
         case recordingMagnifier
         case upload
         case whiteboard
+        case quickTerminal
         #if MEOW_VOICE
         case speech
         #endif
@@ -173,6 +175,7 @@ final class AppHotkeyCoordinator {
         applyRecording(settings.recording, actions: actions)
         applyUpload(settings.fileHosting, actions: actions)
         applyWhiteboard(settings.whiteboard, actions: actions)
+        applyQuickTerminal(settings.quickTerminal, actions: actions)
     }
 
     private func applyScreenshot(_ settings: ScreenshotSettings, actions: Actions) {
@@ -408,6 +411,27 @@ final class AppHotkeyCoordinator {
             name: "whiteboard",
             keyCode: normalized.hotkeyKeyCode,
             modifiers: normalized.hotkeyModifiers,
+            actions: actions
+        )
+    }
+
+    private func applyQuickTerminal(_ settings: QuickTerminalSettings, actions: Actions) {
+        guard settings.enabled else {
+            hotkeyService.unregisterQuickTerminalHotkey()
+            forget([.quickTerminal])
+            return
+        }
+
+        register(
+            hotkeyService.registerQuickTerminalHotkey(
+                keyCode: settings.hotkeyKeyCode,
+                modifiers: settings.hotkeyModifiers,
+                action: callback(.toggleQuickTerminal, actions)
+            ),
+            kind: .quickTerminal,
+            name: "quick terminal",
+            keyCode: settings.hotkeyKeyCode,
+            modifiers: settings.hotkeyModifiers,
             actions: actions
         )
     }

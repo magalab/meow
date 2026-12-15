@@ -17,10 +17,12 @@ final class AppHotkeyRouter {
         let saveRecordingFrame: @MainActor () -> Void
         let toggleRecordingMagnifier: @MainActor () -> Void
         let toggleWhiteboard: @MainActor () -> Void
+        var toggleQuickTerminal: @MainActor () -> Void = {}
         let speechPressed: @MainActor () -> Void
         let speechReleased: @MainActor () -> Void
         let setFinderRegistrationError: @MainActor (String?) -> Void
         let setWhiteboardRegistrationError: @MainActor (String?) -> Void
+        var setQuickTerminalRegistrationError: @MainActor (String?) -> Void = { _ in }
         let presentTextActionsHotkeyConflict: @MainActor (UInt32, UInt32) -> Void
     }
 
@@ -71,6 +73,8 @@ final class AppHotkeyRouter {
             actions.screenshot(.region, false, true)
         case .toggleWhiteboard:
             actions.toggleWhiteboard()
+        case .toggleQuickTerminal:
+            actions.toggleQuickTerminal()
         #if MEOW_VOICE
         case .speechPressed:
             actions.speechPressed()
@@ -137,6 +141,9 @@ final class AppHotkeyRouter {
         case .whiteboard:
             settings.whiteboard.hotkeyKeyCode = keyCode
             settings.whiteboard.hotkeyModifiers = modifiers
+        case .quickTerminal:
+            settings.quickTerminal.hotkeyKeyCode = keyCode
+            settings.quickTerminal.hotkeyModifiers = modifiers
         #if MEOW_VOICE
         case .speech:
             settings.speech.hotkeyKeyCode = keyCode
@@ -152,6 +159,8 @@ final class AppHotkeyRouter {
             actions.setFinderRegistrationError(nil)
         case .whiteboard:
             actions.setWhiteboardRegistrationError(nil)
+        case .quickTerminal:
+            actions.setQuickTerminalRegistrationError(nil)
         default:
             break
         }
@@ -169,6 +178,8 @@ final class AppHotkeyRouter {
             )
         case .whiteboard:
             actions.setWhiteboardRegistrationError(String(format: L10n.whiteboardHotkeyError, status))
+        case .quickTerminal:
+            actions.setQuickTerminalRegistrationError(String(format: L10n.quickTerminalHotkeyError, status))
         default:
             break
         }

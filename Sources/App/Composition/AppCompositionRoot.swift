@@ -60,7 +60,15 @@ final class AppCompositionRoot {
                 }
             },
             handleWhiteboardCommand: { [weak self] in self?.whiteboardCoordinator.handle($0) },
-            handleKeepAwakeCommand: { [weak self] in self?.keepAwakeCommandCoordinator.handleCommand() }
+            handleKeepAwakeCommand: { [weak self] in self?.keepAwakeCommandCoordinator.handleCommand() },
+            handleQuickTerminalToggle: { [weak self] in
+                guard let self else { return }
+                self.launcherCoordinator.hide()
+                self.quickTerminalService.toggle(
+                    settings: self.viewModel.settings.quickTerminal,
+                    theme: self.viewModel.settings.theme
+                )
+            }
         )
     )
     private lazy var hotkeyRouter = AppHotkeyRouter(actions: makeHotkeyRouterActions())
@@ -87,6 +95,11 @@ final class AppCompositionRoot {
         whiteboardFeatureControllerLoaded = true
         return serviceRegistry.whiteboardFeatureController
     }
+    private var quickTerminalServiceLoaded = false
+    private lazy var quickTerminalService: QuickTerminalService = {
+        quickTerminalServiceLoaded = true
+        return QuickTerminalService()
+    }()
     private var healthReminderServiceLoaded = false
     private var healthReminderService: HealthReminderService {
         healthReminderServiceLoaded = true
@@ -609,6 +622,12 @@ final class AppCompositionRoot {
                 if settings.keepAwake.enabled || self.keepAwakeServiceLoaded {
                     self.keepAwakeService.apply(settings: settings.keepAwake)
                 }
+                if self.quickTerminalServiceLoaded {
+                    self.quickTerminalService.updateSettings(
+                        settings.quickTerminal,
+                        theme: settings.theme
+                    )
+                }
             },
             applySpeechSettings: { [weak self] settings in
                 #if MEOW_VOICE
@@ -770,6 +789,10 @@ final class AppCompositionRoot {
             shutdownWhiteboard: { [weak self] in
                 guard let self, self.whiteboardFeatureControllerLoaded else { return }
                 self.whiteboardFeatureController.shutdown()
+            },
+            shutdownQuickTerminal: { [weak self] in
+                guard let self, self.quickTerminalServiceLoaded else { return }
+                self.quickTerminalService.shutdown()
             },
             unregisterHotkeys: { [weak self] in
                 self?.hotkeyCoordinator.unregister()
@@ -954,6 +977,13 @@ final class AppCompositionRoot {
             saveRecordingFrame: { [weak self] in self?.recordingCoordinator.saveCurrentFrame() },
             toggleRecordingMagnifier: { [weak self] in self?.recordingCoordinator.toggleMagnifier() },
             toggleWhiteboard: { [weak self] in self?.whiteboardFeatureController.toggleEditing() },
+            toggleQuickTerminal: { [weak self] in
+                guard let self else { return }
+                self.quickTerminalService.toggle(
+                    settings: self.viewModel.settings.quickTerminal,
+                    theme: self.viewModel.settings.theme
+                )
+            },
             speechPressed: { [weak self] in
                 #if MEOW_VOICE
                 self?.speechRecognitionService.hotkeyPressed()
@@ -969,6 +999,9 @@ final class AppCompositionRoot {
             },
             setWhiteboardRegistrationError: { [weak self] in
                 self?.viewModel.setWhiteboardHotkeyRegistrationError($0)
+            },
+            setQuickTerminalRegistrationError: { [weak self] in
+                self?.viewModel.setQuickTerminalHotkeyRegistrationError($0)
             },
             presentTextActionsHotkeyConflict: { [weak self] keyCode, modifiers in
                 self?.textActionCoordinator.presentTextActionsHotkeyConflict(

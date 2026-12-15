@@ -26,6 +26,7 @@ final class LauncherViewModel: ObservableObject {
     @Published private(set) var isSearchingClipboard = false
     @Published private(set) var finderHotkeyRegistrationError: String?
     @Published private(set) var whiteboardHotkeyRegistrationError: String?
+    @Published private(set) var quickTerminalHotkeyRegistrationError: String?
     @Published var settingsPersistenceError: String?
     @Published private(set) var keepAwakeState: KeepAwakeState = .idle
     @Published var settings: AppSettings {
@@ -53,6 +54,7 @@ final class LauncherViewModel: ObservableObject {
     var onScreenshotCommand: ((ScreenshotCommand) -> Void)?
     var onRecordingCommand: ((RecordingCommand) -> Void)?
     var onWhiteboardCommand: ((WhiteboardCommand) -> Void)?
+    var onToggleQuickTerminal: (() -> Void)?
     var onKeepAwakeCommand: (() -> Void)?
     var onPinClipboardImage: ((ImageClipboardContent) -> Void)?
     var onRecognizeClipboardImage: ((ImageClipboardContent) -> Void)?
@@ -191,6 +193,18 @@ final class LauncherViewModel: ObservableObject {
                         keywords: ["whiteboard", "screenshot", "image", "白板", "截图", "图片"]
                     ),
                 ],
+                at: min(2, entries.count)
+            )
+        }
+        if settings.quickTerminal.enabled {
+            entries.insert(
+                CommandEntry(
+                    id: "meow.quickTerminal",
+                    title: L10n.quickTerminalTitle,
+                    subtitle: L10n.quickTerminalLauncherSubtitle,
+                    keywords: ["terminal", "term", "shell", "zsh", "bash", "cli", "cmd", "quick",
+                               "终端", "快捷终端", "命令行"]
+                ),
                 at: min(2, entries.count)
             )
         }
@@ -516,6 +530,10 @@ final class LauncherViewModel: ObservableObject {
         whiteboardHotkeyRegistrationError = message
     }
 
+    func setQuickTerminalHotkeyRegistrationError(_ message: String?) {
+        quickTerminalHotkeyRegistrationError = message
+    }
+
     func setFinderHotkeyRegistrationError(_ message: String?) {
         finderHotkeyRegistrationError = message
     }
@@ -564,6 +582,8 @@ final class LauncherViewModel: ObservableObject {
             onOpenAIChat?(nil)
         case "meow.authenticator":
             onOpenAuthenticator?()
+        case "meow.quickTerminal":
+            onToggleQuickTerminal?()
         case "meow.upload.clipboard":
             onUploadClipboard?()
         case "meow.health.start":

@@ -181,6 +181,7 @@ struct AppSettings: Codable {
     var screenshot: ScreenshotSettings
     var recording: RecordingSettings
     var whiteboard: WhiteboardSettings
+    var quickTerminal: QuickTerminalSettings
     var speech: SpeechSettings
     var healthReminder: HealthReminderSettings
     var keepAwake: KeepAwakeSettings
@@ -262,6 +263,7 @@ struct AppSettings: Codable {
         screenshot: ScreenshotSettings = .default,
         recording: RecordingSettings = .default,
         whiteboard: WhiteboardSettings = .default,
+        quickTerminal: QuickTerminalSettings = .default,
         speech: SpeechSettings = .default,
         healthReminder: HealthReminderSettings = .default,
         keepAwake: KeepAwakeSettings = .default,
@@ -312,6 +314,7 @@ struct AppSettings: Codable {
         self.screenshot = screenshot
         self.recording = recording
         self.whiteboard = whiteboard
+        self.quickTerminal = quickTerminal
         self.speech = speech
         self.healthReminder = healthReminder
         self.keepAwake = keepAwake
@@ -382,6 +385,7 @@ extension AppSettings {
         case screenshot
         case recording
         case whiteboard
+        case quickTerminal
         case speech
         case healthReminder
         case keepAwake
@@ -466,6 +470,10 @@ extension AppSettings {
             WhiteboardSettings.self,
             forKey: .whiteboard
         ) ?? Self.default.whiteboard
+        quickTerminal = try container.decodeIfPresent(
+            QuickTerminalSettings.self,
+            forKey: .quickTerminal
+        ) ?? Self.default.quickTerminal
         speech = try container.decodeIfPresent(SpeechSettings.self, forKey: .speech) ?? Self.default.speech
         healthReminder = try container.decodeIfPresent(
             HealthReminderSettings.self,
@@ -554,6 +562,7 @@ extension AppSettings {
         try container.encode(screenshot, forKey: .screenshot)
         try container.encode(recording, forKey: .recording)
         try container.encode(whiteboard, forKey: .whiteboard)
+        try container.encode(quickTerminal, forKey: .quickTerminal)
         try container.encode(speech, forKey: .speech)
         try container.encode(healthReminder, forKey: .healthReminder)
         try container.encode(keepAwake, forKey: .keepAwake)

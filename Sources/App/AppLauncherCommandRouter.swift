@@ -12,6 +12,7 @@ final class AppLauncherCommandRouter {
         let handleRecordingCommand: @MainActor (RecordingCommand) -> Void
         let handleWhiteboardCommand: @MainActor (WhiteboardCommand) -> Void
         let handleKeepAwakeCommand: @MainActor () -> Void
+        var handleQuickTerminalToggle: @MainActor () -> Void = {}
     }
 
     private let actions: Actions
@@ -29,5 +30,6 @@ final class AppLauncherCommandRouter {
         viewModel.onRecordingCommand = { [actions] in actions.handleRecordingCommand($0) }
         viewModel.onWhiteboardCommand = { [actions] in actions.handleWhiteboardCommand($0) }
         viewModel.onKeepAwakeCommand = { [actions] in actions.handleKeepAwakeCommand() }
+        viewModel.onToggleQuickTerminal = { [actions] in actions.handleQuickTerminalToggle() }
     }
 }

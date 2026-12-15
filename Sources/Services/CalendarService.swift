@@ -2,6 +2,11 @@ import AppKit
 import EventKit
 import Foundation
 
+enum StatutoryDayStatus: Equatable, Sendable {
+    case holidayOff
+    case makeupWorkday
+}
+
 struct MonthDayInfo: Identifiable {
     let id: String
     let date: Date
@@ -13,6 +18,7 @@ struct MonthDayInfo: Identifiable {
     let solarTerm: String?
     let holiday: String?
     let isWeekend: Bool
+    let statutoryStatus: StatutoryDayStatus?
 }
 
 struct CalendarEventInfo: Identifiable {
@@ -183,12 +189,25 @@ final class CalendarService {
         return cal
     }()
 
+    private struct StatutoryYearSchedule: Decodable {
+        let off: [String]
+        let work: [String]
+    }
+
+    private struct StatutoryYearSets {
+        let off: Set<String>
+        let work: Set<String>
+    }
+
+    private let statutoryHolidays: [String: StatutoryYearSets]
+
     private init() {
         solarTerms = Self.loadSolarTerms()
+        statutoryHolidays = Self.loadStatutoryHolidays()
     }
 
     private static func loadSolarTerms() -> [String: [String]] {
-        guard let url = solarTermsURL(),
+        guard let url = resourceURL(named: "solar_terms.json"),
               let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: [String]]
         else {
@@ -198,25 +217,66 @@ final class CalendarService {
         return json
     }
 
-    private static func solarTermsURL() -> URL? {
+    private static func loadStatutoryHolidays() -> [String: StatutoryYearSets] {
+        guard let url = resourceURL(named: "cn_holidays.json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: StatutoryYearSchedule].self, from: data)
+        else {
+            MeowLog.calendar.error("Could not load cn_holidays.json")
+            return [:]
+        }
+        return decoded.mapValues { schedule in
+            StatutoryYearSets(off: Set(schedule.off), work: Set(schedule.work))
+        }
+    }
+
+    private static func resourceURL(named fileName: String) -> URL? {
         let fileManager = FileManager.default
         var candidates: [URL] = []
 
         if let resourceURL = Bundle.main.resourceURL {
-            candidates.append(resourceURL.appendingPathComponent("solar_terms.json"))
-            candidates.append(resourceURL.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/solar_terms.json"))
-            candidates.append(resourceURL.appendingPathComponent("Meow_Meow.bundle/solar_terms.json"))
+            candidates.append(resourceURL.appendingPathComponent(fileName))
+            candidates.append(resourceURL.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/\(fileName)"))
+            candidates.append(resourceURL.appendingPathComponent("Meow_Meow.bundle/\(fileName)"))
         }
 
-        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/solar_terms.json"))
-        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Meow_Meow.bundle/solar_terms.json"))
+        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/\(fileName)"))
+        candidates.append(Bundle.main.bundleURL.appendingPathComponent("Meow_Meow.bundle/\(fileName)"))
 
         let executableDirectory = URL(fileURLWithPath: CommandLine.arguments[0])
             .deletingLastPathComponent()
-        candidates.append(executableDirectory.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/solar_terms.json"))
-        candidates.append(executableDirectory.appendingPathComponent("Meow_Meow.bundle/solar_terms.json"))
+        candidates.append(executableDirectory.appendingPathComponent("Meow_\(BuildEdition.productName).bundle/\(fileName)"))
+        candidates.append(executableDirectory.appendingPathComponent("Meow_Meow.bundle/\(fileName)"))
+
+        for bundle in Bundle.allBundles {
+            if let url = bundle.url(forResource: fileName, withExtension: nil) {
+                candidates.append(url)
+            }
+            let nested = bundle.bundleURL
+                .deletingLastPathComponent()
+                .appendingPathComponent("Meow_\(BuildEdition.productName).bundle/\(fileName)")
+            candidates.append(nested)
+        }
+
+        let sourceResources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Resources/\(fileName)")
+        candidates.append(sourceResources)
 
         return candidates.first { fileManager.fileExists(atPath: $0.path) }
+    }
+
+    func statutoryDayStatus(year: Int, month: Int, day: Int) -> StatutoryDayStatus? {
+        guard let yearSets = statutoryHolidays["\(year)"] else { return nil }
+        let key = String(format: "%02d%02d", month, day)
+        if yearSets.off.contains(key) {
+            return .holidayOff
+        }
+        if yearSets.work.contains(key) {
+            return .makeupWorkday
+        }
+        return nil
     }
 
     func monthDays(year: Int, month: Int) -> [MonthDayInfo] {
@@ -272,6 +332,12 @@ final class CalendarService {
 
             let lunarLabel = isChineseLang ? lunarDay : lunarDayEN
 
+            let statutoryStatus = statutoryDayStatus(
+                year: dc.year ?? year,
+                month: dc.month ?? month,
+                day: dc.day ?? 1
+            )
+
             let id = "\(dc.year ?? 0)-\(dc.month ?? 0)-\(dc.day ?? 0)"
             result.append(MonthDayInfo(
                 id: id,
@@ -283,7 +349,8 @@ final class CalendarService {
                 lunarMonth: lunarMonth,
                 solarTerm: term,
                 holiday: holiday,
-                isWeekend: isWeekend
+                isWeekend: isWeekend,
+                statutoryStatus: statutoryStatus
             ))
         }
 

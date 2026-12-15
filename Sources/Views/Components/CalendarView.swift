@@ -208,12 +208,34 @@ struct CalendarPopoverView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 3)
+            .overlay(alignment: .topTrailing) {
+                if let status = info.statutoryStatus {
+                    statutoryBadge(status, isCurrentMonth: info.isCurrentMonth)
+                        .padding(.top, 1.5)
+                        .padding(.trailing, 2)
+                }
+            }
             .background(
                 RoundedRectangle(cornerRadius: 6)
                     .fill(dayBackground(info))
             )
         }
         .buttonStyle(.plain)
+    }
+
+    private func statutoryBadge(_ status: StatutoryDayStatus, isCurrentMonth: Bool) -> some View {
+        let isOff = status == .holidayOff
+        let label = isOff ? "休" : "班"
+        let tint: Color = isOff ? Color.green : Color.red
+        return Text(label)
+            .font(.system(size: 7.5, weight: .bold, design: .rounded))
+            .foregroundStyle(tint.opacity(isCurrentMonth ? 0.92 : 0.4))
+            .padding(.horizontal, 2.5)
+            .padding(.vertical, 0.5)
+            .background(
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(tint.opacity(isCurrentMonth ? 0.14 : 0.06))
+            )
     }
 
     private func dayColor(_ info: MonthDayInfo) -> Color {

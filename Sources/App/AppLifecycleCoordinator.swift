@@ -16,6 +16,7 @@ final class AppLifecycleCoordinator {
         let refreshSpeechPermission: @MainActor () -> Void
 
         let shutdownWhiteboard: @MainActor () -> Void
+        var shutdownQuickTerminal: @MainActor () -> Void = {}
         let unregisterHotkeys: @MainActor () -> Void
         let cancelUpload: @MainActor () -> Void
         let captureCoordinatorLoaded: @MainActor () -> Bool
@@ -146,6 +147,7 @@ final class AppLifecycleCoordinator {
 
     func applicationWillTerminate() {
         actions.shutdownWhiteboard()
+        actions.shutdownQuickTerminal()
         actions.unregisterHotkeys()
         actions.cancelUpload()
         if actions.captureCoordinatorLoaded() {

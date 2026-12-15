@@ -431,6 +431,7 @@ func clipboardSettingsSchemaCompatibility() throws {
         "screenshot",
         "recording",
         "whiteboard",
+        "quickTerminal",
         "speech",
         "healthReminder",
         "keepAwake",
