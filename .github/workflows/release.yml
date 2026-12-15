@@ -96,6 +96,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
       - name: Download artifacts
         uses: actions/download-artifact@v8
         with:
@@ -105,11 +109,14 @@ jobs:
       - name: List artifacts
         run: ls -lh artifacts/
 
+      - name: Generate release notes
+        run: bash scripts/generate-release-notes.sh "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" artifacts > release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*.dmg
-          generate_release_notes: true
+          body_path: release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
