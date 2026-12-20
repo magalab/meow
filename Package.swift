@@ -33,7 +33,7 @@ if isVoiceEdition {
 
 var packageDependencies: [Package.Dependency] = [
     .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.8.0"),
-    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2"),
+    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6"),
 ]
 if isVoiceEdition {
     packageDependencies.insert(.package(path: "Packages/MeowSpeech"), at: 0)
