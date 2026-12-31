@@ -15,5 +15,6 @@ enum MeowLog {
     static let system = Logger(subsystem: "tech.lury.meow", category: "system")
     static let translation = Logger(subsystem: "tech.lury.meow", category: "translation")
     static let upload = Logger(subsystem: "tech.lury.meow", category: "upload")
+    static let webdavSync = Logger(subsystem: "tech.lury.meow", category: "webdav-sync")
     static let whiteboard = Logger(subsystem: "tech.lury.meow", category: "whiteboard")
 }

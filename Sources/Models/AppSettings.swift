@@ -213,6 +213,7 @@ struct AppSettings: Codable {
         set { authenticator.iCloudSyncEnabled = newValue }
     }
     var systemMonitor: SystemMonitorSettings
+    var webDAVSync: WebDAVSyncSettings
     var keystrokeVisualizer: KeystrokeVisualizerSettings
     var keystrokeVisualizerEnabled: Bool {
         get { keystrokeVisualizer.enabled }
@@ -294,6 +295,7 @@ struct AppSettings: Codable {
         authenticatorEnabled: Bool = false,
         authenticatorICloudSyncEnabled: Bool = false,
         systemMonitor: SystemMonitorSettings = .default,
+        webDAVSync: WebDAVSyncSettings = .default,
         keystrokeVisualizerEnabled: Bool = false,
         keystrokeVisualizerShowModifierOnly: Bool = true,
         keystrokeVisualizerOverlayPosition: KeystrokeOverlayPosition = .bottomCenter,
@@ -353,6 +355,7 @@ struct AppSettings: Codable {
             iCloudSyncEnabled: authenticatorICloudSyncEnabled
         )
         self.systemMonitor = systemMonitor.normalized
+        self.webDAVSync = webDAVSync
         self.keystrokeVisualizer = KeystrokeVisualizerSettings(
             enabled: keystrokeVisualizerEnabled,
             showModifierOnly: keystrokeVisualizerShowModifierOnly,
@@ -428,6 +431,7 @@ extension AppSettings {
         case authenticatorEnabled
         case authenticatorICloudSyncEnabled
         case systemMonitor
+        case webDAVSync
         case keystrokeVisualizerEnabled
         case keystrokeVisualizerShowModifierOnly
         case keystrokeVisualizerOverlayPosition
@@ -547,6 +551,10 @@ extension AppSettings {
             SystemMonitorSettings.self,
             forKey: .systemMonitor
         ) ?? Self.default.systemMonitor).normalized
+        webDAVSync = try container.decodeIfPresent(
+            WebDAVSyncSettings.self,
+            forKey: .webDAVSync
+        ) ?? Self.default.webDAVSync
         let overlayPoint = try container.decodeIfPresent(
             KeystrokeOverlayPoint.self,
             forKey: .keystrokeVisualizerOverlayPoint
@@ -627,6 +635,7 @@ extension AppSettings {
         try container.encode(authenticatorEnabled, forKey: .authenticatorEnabled)
         try container.encode(authenticatorICloudSyncEnabled, forKey: .authenticatorICloudSyncEnabled)
         try container.encode(systemMonitor, forKey: .systemMonitor)
+        try container.encode(webDAVSync, forKey: .webDAVSync)
         try container.encode(keystrokeVisualizerEnabled, forKey: .keystrokeVisualizerEnabled)
         try container.encode(keystrokeVisualizerShowModifierOnly, forKey: .keystrokeVisualizerShowModifierOnly)
         try container.encode(keystrokeVisualizerOverlayPosition, forKey: .keystrokeVisualizerOverlayPosition)

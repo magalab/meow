@@ -444,6 +444,7 @@ func clipboardSettingsSchemaCompatibility() throws {
         "authenticatorEnabled",
         "authenticatorICloudSyncEnabled",
         "systemMonitor",
+        "webDAVSync",
         "keystrokeVisualizerEnabled",
         "keystrokeVisualizerShowModifierOnly",
         "keystrokeVisualizerOverlayPosition",

@@ -16,6 +16,7 @@ final class AppPreferencesCoordinator {
         let getHealthReminderService: @MainActor () -> HealthReminderService
         let getKeepAwakeService: @MainActor () -> KeepAwakeService
         let getFileUploadService: @MainActor () -> FileUploadService
+        let getWebDAVSyncService: @MainActor () -> WebDAVSyncService
         let getRecordingStore: @MainActor () -> RecordingStore
         let makeCaptureHistoryView: @MainActor (AppTheme) -> CaptureHistoryView
         let showRecordingTrimmer: @MainActor (URL) -> Void
@@ -101,6 +102,7 @@ final class AppPreferencesCoordinator {
             getSpeechHistoryStore: dependencies.getSpeechHistoryStore,
             getSpeechRecognitionService: dependencies.getSpeechRecognitionService,
             getFileUploadService: dependencies.getFileUploadService,
+            getWebDAVSyncService: dependencies.getWebDAVSyncService,
             onOpenMediaHistory: { [weak self] tab in
                 self?.showMediaHistory(initialTab: tab)
             }
@@ -116,6 +118,7 @@ final class AppPreferencesCoordinator {
             getHealthReminderService: dependencies.getHealthReminderService,
             getKeepAwakeService: dependencies.getKeepAwakeService,
             getFileUploadService: dependencies.getFileUploadService,
+            getWebDAVSyncService: dependencies.getWebDAVSyncService,
             onOpenMediaHistory: { [weak self] tab in
                 self?.showMediaHistory(initialTab: tab)
             }

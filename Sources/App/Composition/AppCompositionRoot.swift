@@ -325,6 +325,7 @@ final class AppCompositionRoot {
 
     private var translationService: TranslationService { serviceRegistry.translationService }
     private var textServiceProvider: TextServiceProvider { serviceRegistry.textServiceProvider }
+    private var webDAVSyncService: WebDAVSyncService { serviceRegistry.webDAVSyncService }
     private lazy var textActionCoordinator = AppTextActionCoordinator(
         translationService: translationService,
         windowCoordinator: windowCoordinator,
@@ -384,6 +385,7 @@ final class AppCompositionRoot {
             getHealthReminderService: { self.healthReminderService },
             getKeepAwakeService: { self.keepAwakeService },
             getFileUploadService: { self.fileUploadService },
+            getWebDAVSyncService: { self.webDAVSyncService },
             getRecordingStore: { self.recordingStore },
             makeCaptureHistoryView: makeCaptureHistoryView,
             showRecordingTrimmer: { [weak self] url in
@@ -406,6 +408,7 @@ final class AppCompositionRoot {
             getHealthReminderService: { self.healthReminderService },
             getKeepAwakeService: { self.keepAwakeService },
             getFileUploadService: { self.fileUploadService },
+            getWebDAVSyncService: { self.webDAVSyncService },
             getRecordingStore: { self.recordingStore },
             makeCaptureHistoryView: makeCaptureHistoryView,
             showRecordingTrimmer: { [weak self] url in
@@ -453,7 +456,17 @@ final class AppCompositionRoot {
         clipboardActionCoordinator.bindLauncherCommands(to: viewModel)
         launcherCoordinator.bindKeepAwakeStateUpdates()
         viewModel.onSettingsChanged = { [weak self] settings in
-            self?.apply(settings: settings)
+            guard let self else { return }
+            self.apply(settings: settings)
+            self.webDAVSyncService.observeSettingsChange(
+                settings,
+                currentSettings: { [weak self] in
+                    self?.viewModel.settings ?? settings
+                },
+                applyMergedSettings: { [weak self] merged in
+                    self?.viewModel.settings = merged
+                }
+            )
         }
         viewModel.load()
 
@@ -472,6 +485,18 @@ final class AppCompositionRoot {
         let initial = settingsStore.load()
         dockIconService.start(style: initial.dockIconStyle)
         apply(settings: initial)
+        if initial.webDAVSync.enabled, initial.webDAVSync.syncOnLaunch, initial.webDAVSync.isConfigured {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                _ = try? await self.webDAVSyncService.sync(
+                    currentSettings: self.viewModel.settings,
+                    mode: .merge,
+                    applyMergedSettings: { [weak self] merged in
+                        self?.viewModel.settings = merged
+                    }
+                )
+            }
+        }
     }
 
     private func configureAuthenticatorService(_ service: AuthenticatorService) {

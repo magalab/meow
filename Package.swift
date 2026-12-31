@@ -22,6 +22,7 @@ var executableDependencies: [Target.Dependency] = [
     .target(name: "MeowAI"),
     .target(name: "MeowLauncher"),
     .target(name: "MeowS3"),
+    .target(name: "MeowWebDAV"),
     .product(name: "SwiftTerm", package: "SwiftTerm"),
 ]
 if isVoiceEdition {
@@ -82,11 +83,15 @@ let targets: [Target] = [
         name: "MeowS3",
         path: "Sources/MeowS3"
     ),
+    .target(
+        name: "MeowWebDAV",
+        path: "Sources/MeowWebDAV"
+    ),
     .executableTarget(
         name: executableName,
         dependencies: executableDependencies,
         path: "Sources",
-        exclude: (isVoiceEdition ? [] : voiceSources) + ["MeowS3"],
+        exclude: (isVoiceEdition ? [] : voiceSources) + ["MeowS3", "MeowWebDAV"],
         resources: [.process("Resources")],
         swiftSettings: isVoiceEdition ? [.define("MEOW_VOICE")] : [],
         linkerSettings: executableLinkerSettings
@@ -99,10 +104,11 @@ let targets: [Target] = [
             .target(name: "MeowCapture"),
             .target(name: "MeowRecording"),
             .target(name: "MeowAI"),
-            .target(name: "MeowLauncher")
+            .target(name: "MeowLauncher"),
+            .target(name: "MeowWebDAV")
         ],
         path: "Tests",
-        exclude: ["MeowS3Tests"],
+        exclude: ["MeowS3Tests", "MeowWebDAVTests"],
         swiftSettings: testSwiftSettings
     ),
     .testTarget(
@@ -140,6 +146,11 @@ let targets: [Target] = [
         dependencies: ["MeowS3"],
         path: "Tests/MeowS3Tests"
     ),
+    .testTarget(
+        name: "MeowWebDAVTests",
+        dependencies: ["MeowWebDAV"],
+        path: "Tests/MeowWebDAVTests"
+    ),
 ]
 
 let package = Package(
@@ -149,6 +160,7 @@ let package = Package(
     products: [
         .executable(name: executableName, targets: [executableName]),
         .library(name: "MeowS3", targets: ["MeowS3"]),
+        .library(name: "MeowWebDAV", targets: ["MeowWebDAV"]),
     ],
     dependencies: packageDependencies,
     targets: targets

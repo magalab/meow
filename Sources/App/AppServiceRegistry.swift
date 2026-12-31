@@ -49,4 +49,5 @@ final class AppServiceRegistry {
 
     lazy var screenCaptureService = ScreenCaptureService()
     lazy var recordingContentPickerController = RecordingContentPickerController()
+    lazy var webDAVSyncService = WebDAVSyncService()
 }

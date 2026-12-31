@@ -20,6 +20,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
     case health
     case ai
     case fileHosting
+    case sync
     case about
 
     var id: String {
@@ -43,6 +44,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .health: return L10n.prefsSectionHealth
         case .ai: return L10n.prefsSectionAI
         case .fileHosting: return L10n.prefsSectionFileHosting
+        case .sync: return L10n.prefsSectionSync
         case .about: return L10n.prefsSectionAbout
         }
     }
@@ -64,6 +66,7 @@ enum PreferenceSection: String, CaseIterable, Identifiable {
         case .health: return "figure.mind.and.body"
         case .ai: return "sparkles"
         case .fileHosting: return "externaldrive.badge.icloud"
+        case .sync: return "arrow.triangle.2.circlepath.icloud"
         case .about: return "info.circle"
         }
     }
@@ -89,7 +92,7 @@ private enum PreferenceSidebarGroup: Int, CaseIterable, Identifiable {
         case .utilities:
             return [.quickTerminal, .scratchpad, .whiteboard, .authenticator, .systemMonitor, .health]
         case .system:
-            return [.about]
+            return [.sync, .about]
         }
     }
 }
@@ -139,6 +142,7 @@ struct PreferencesView: View {
     let getSpeechRecognitionService: @MainActor () -> SpeechRecognitionService
     #endif
     let getFileUploadService: @MainActor () -> FileUploadService
+    let getWebDAVSyncService: @MainActor () -> WebDAVSyncService
     let onOpenMediaHistory: (MediaHistoryTab) -> Void
     @ObservedObject private var lang = LanguageManager.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -459,6 +463,15 @@ struct PreferencesView: View {
                     set: { viewModel.settings.ai = $0 }
                 ),
                 historyStore: getAIChatHistoryStore()
+            )
+        case .sync:
+            WebDAVSyncPreferencesView(
+                appSettings: Binding(
+                    get: { viewModel.settings },
+                    set: { viewModel.settings = $0 }
+                ),
+                service: getWebDAVSyncService(),
+                theme: viewModel.settings.theme
             )
         case .about:
             PreferenceAboutSectionView(theme: viewModel.settings.theme)
